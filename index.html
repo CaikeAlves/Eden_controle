@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eden controle</title>
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados em produtos para vender e material de uso, e a lista do estoque. É um controle de estoque simples, em branco com destaque amarelo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--soft:light-dark(#5b6672,#9aa6b2);--line:light-dark(#e3e7eb,#262d35);--card:light-dark(#f5f7f9,#171d23);--yel:#ffd84a;--yink:#101418}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+header{border-bottom:1px solid var(--line);padding-block:16px}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.marca{display:flex;align-items:baseline;gap:10px}
+.marca b{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.marca span{color:var(--soft);font-size:15px}
+.quem{color:var(--soft);font-size:15px}
+main{padding-block:clamp(24px,4vw,48px)}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;font-weight:800;margin:0 0 6px;letter-spacing:-.02em}
+.sub{color:var(--soft);margin:0 0 28px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:28px}
+.num{background:var(--card);border-radius:14px;padding:18px 20px}
+.num.total{background:var(--yel);color:var(--yink)}
+.num b{display:block;font-size:clamp(34px,6vw,52px);font-weight:800;line-height:1}
+.num span{font-size:15px}
+.acoes{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+button{font:inherit;font-weight:700;min-height:48px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{cursor:not-allowed;opacity:.55}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.aviso{color:var(--soft);font-size:14px;margin:0 0 32px}
+h2{font-size:22px;margin:0 0 12px}
+.lista{border-top:1px solid var(--line)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.item small{color:var(--soft);font-size:14px}
+.item .qtd{font-weight:800;font-size:20px;text-align:right;grid-row:span 2;align-self:center}
+.vazio{background:var(--card);border-radius:14px;padding:28px 24px;text-align:center}
+.vazio b{display:block;font-size:19px;margin-bottom:4px}
+.vazio p{margin:0;color:var(--soft)}
+@media(max-width:520px){.nums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.num.total{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="marca"><b>Eden</b><span>Controle de material</span></div>
+    <div class="quem" id="quem"></div>
+  </div>
+</header>
+<main class="band">
+  <div class="wrap">
+    <h1 id="ola">Olá!</h1>
+    <p class="sub">Aqui você e seu sócio acompanham tudo o que entra e sai do estoque.</p>
+
+    <div class="nums">
+      <div class="num total"><b id="nTotal">0</b><span>materiais cadastrados</span></div>
+      <div class="num"><b id="nVenda">0</b><span>produtos para vender</span></div>
+      <div class="num"><b id="nUso">0</b><span>material de uso</span></div>
+    </div>
+
+    <div class="acoes">
+      <button class="pri" id="bNovo" disabled>Novo material</button>
+      <button id="bEntrada" disabled>Registrar entrada</button>
+      <button id="bSaida" disabled>Registrar saída</button>
+    </div>
+    <p class="aviso">Estes botões ainda não funcionam: são o próximo passo.</p>
+
+    <h2>Estoque</h2>
+    <div id="lista"><div class="vazio"><b>Carregando…</b><p>Buscando os materiais.</p></div></div>
+  </div>
+</main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const vazio = (t, p) => `<div class="vazio"><b>${esc(t)}</b><p>${esc(p)}</p></div>`;
+
+  function desenhar(itens) {
+    const venda = itens.filter(m => m.tipo === 'venda').length;
+    $('nTotal').textContent = itens.length;
+    $('nVenda').textContent = venda;
+    $('nUso').textContent = itens.length - venda;
+    if (!itens.length) {
+      $('lista').innerHTML = vazio('Nenhum material cadastrado ainda', 'Quando vocês cadastrarem os materiais, eles aparecem aqui com a quantidade em estoque.');
+      return;
+    }
+    itens.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    $('lista').innerHTML = '<div class="lista">' + itens.map(m => `
+      <div class="item">
+        <strong>${esc(m.nome)}</strong>
+        <span class="qtd">${esc(m.quantidade ?? 0)} ${esc(m.unidade || '')}</span>
+        <small>${m.tipo === 'venda' ? 'Para vender' : 'Material de uso'}</small>
+      </div>`).join('') + '</div>';
+  }
+
+  async function iniciar() {
+    if (!window.claude?.use) {
+      $('lista').innerHTML = vazio('Abra pelo Claude', 'O estoque só aparece quando a página é aberta pelo link do Claude.');
+      return;
+    }
+    claude.use('user').then(async user => {
+      if (!user) return;
+      const eu = await user.me();
+      const nome = (eu?.name || '').split(' ')[0];
+      if (nome) { $('ola').textContent = `Olá, ${nome}!`; $('quem').textContent = eu.name; }
+    });
+
+    const db = await claude.use('db');
+    if (!db) {
+      $('lista').innerHTML = vazio('Não foi possível abrir o estoque', 'Entre na sua conta do Claude e abra a página de novo.');
+      return;
+    }
+    const prazo = setTimeout(() => {
+      $('lista').innerHTML = vazio('O estoque está demorando para carregar', 'Verifique sua internet. A página continua tentando.');
+    }, 10000);
+    db.collection('materiais').onSnapshot(
+      snap => { clearTimeout(prazo); desenhar(snap.docs.map(d => d.data())); },
+      () => { clearTimeout(prazo); $('lista').innerHTML = vazio('Não foi possível abrir o estoque', 'Tente abrir a página de novo em alguns minutos.'); }
+    );
+  }
+  iniciar();
+}
+</script>
+</body>
+</html>

@@ -39,4 +39,4 @@ Exemplo de uma saída:
 
 ## Situação
 
-Projeto em planejamento: o código ainda não foi escrito.
+Primeira tela pronta (`index.html`): tela inicial com o resumo e a lista do estoque. Os cadastros, as entradas e as saídas são os próximos passos.
