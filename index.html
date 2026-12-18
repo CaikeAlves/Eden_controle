@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados em produtos para vender e material de uso, e a lista do estoque. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com quantidade e valor. Tem um botão para cadastrar um material novo com nome, categoria, valor, unidade e quantidade inicial. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -43,6 +43,25 @@ h2{font-size:22px;margin:0 0 12px}
 .vazio{background:var(--card);border-radius:14px;padding:28px 24px;text-align:center}
 .vazio b{display:block;font-size:19px;margin-bottom:4px}
 .vazio p{margin:0;color:var(--soft)}
+dialog{border:0;border-radius:18px;padding:0;width:min(480px,calc(100vw - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(16,20,24,.55)}
+form{padding:24px;display:grid;gap:16px}
+form h3{font-size:24px;font-weight:800;margin:0;line-height:1.1}
+label{display:grid;gap:6px;font-weight:700;font-size:15px}
+label small{font-weight:400;color:var(--soft)}
+input,select{font:inherit;font-size:16px;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+.tipos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;border:0;padding:0;margin:0}
+.tipos legend{font-weight:700;font-size:15px;margin-bottom:6px;padding:0}
+.tipos label{display:flex;align-items:center;gap:8px;font-weight:600;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.tipos label:has(input:checked){background:var(--yel);color:var(--yink);border-color:var(--yel)}
+.tipos input{width:auto;min-height:0;accent-color:var(--yink)}
+.dupla{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.erro{color:#d33;font-weight:700;margin:0;min-height:0}
+.erro:empty{display:none}
+.fim{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.ok{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-weight:700;z-index:9;width:max-content;max-width:90vw;text-align:center}
+.ok[hidden]{display:none}
 @media(max-width:520px){.nums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.num.total{grid-column:1/-1}}
 </style>
 </head>
@@ -60,8 +79,8 @@ h2{font-size:22px;margin:0 0 12px}
 
     <div class="nums">
       <div class="num total"><b id="nTotal">0</b><span>materiais cadastrados</span></div>
-      <div class="num"><b id="nVenda">0</b><span>produtos para vender</span></div>
-      <div class="num"><b id="nUso">0</b><span>material de uso</span></div>
+      <div class="num"><b id="nAce">0</b><span>acessórios</span></div>
+      <div class="num"><b id="nFil">0</b><span>filamentos</span></div>
     </div>
 
     <div class="acoes">
@@ -69,23 +88,57 @@ h2{font-size:22px;margin:0 0 12px}
       <button id="bEntrada" disabled>Registrar entrada</button>
       <button id="bSaida" disabled>Registrar saída</button>
     </div>
-    <p class="aviso">Estes botões ainda não funcionam: são o próximo passo.</p>
+    <p class="aviso" id="aviso">Entrada e saída ainda não funcionam: são o próximo passo.</p>
 
     <h2>Estoque</h2>
     <div id="lista"><div class="vazio"><b>Carregando…</b><p>Buscando os materiais.</p></div></div>
   </div>
 </main>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+  <form id="form" novalidate>
+    <h3 id="dlgT">Novo material</h3>
+    <label for="fNome">Nome do material
+      <input id="fNome" name="nome" maxlength="80" autocomplete="off" placeholder="Ex.: Filamento PLA preto 1 kg" required>
+    </label>
+    <fieldset class="tipos">
+      <legend>Categoria</legend>
+      <label><input type="radio" name="categoria" id="fAce" value="acessorios" checked> Acessórios</label>
+      <label><input type="radio" name="categoria" id="fFil" value="filamento"> Filamento</label>
+    </fieldset>
+    <label for="fValor">Valor <small>(R$ por unidade)</small>
+      <input id="fValor" name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00">
+    </label>
+    <div class="dupla">
+      <label for="fUnid">Unidade
+        <input id="fUnid" name="unidade" list="unids" maxlength="20" placeholder="un" autocomplete="off">
+      </label>
+      <label for="fQtd">Quantidade agora <small>(pode ser 0)</small>
+        <input id="fQtd" name="quantidade" type="number" inputmode="decimal" min="0" step="any" value="0">
+      </label>
+    </div>
+    <datalist id="unids"><option value="un"><option value="caixa"><option value="pacote"><option value="kg"><option value="g"><option value="L"><option value="ml"><option value="m"><option value="rolo"></datalist>
+    <p class="erro" id="erro" role="alert"></p>
+    <div class="fim">
+      <button type="button" id="bCancelar">Cancelar</button>
+      <button type="submit" class="pri" id="bSalvar">Salvar material</button>
+    </div>
+  </form>
+</dialog>
+<div class="ok" id="ok" role="status" hidden></div>
 <script>
 {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let db = null, eu = null, atuais = [];
+  const real = n => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const vazio = (t, p) => `<div class="vazio"><b>${esc(t)}</b><p>${esc(p)}</p></div>`;
 
   function desenhar(itens) {
-    const venda = itens.filter(m => m.tipo === 'venda').length;
+    atuais = itens;
     $('nTotal').textContent = itens.length;
-    $('nVenda').textContent = venda;
-    $('nUso').textContent = itens.length - venda;
+    $('nAce').textContent = itens.filter(m => m.categoria === 'acessorios').length;
+    $('nFil').textContent = itens.filter(m => m.categoria === 'filamento').length;
     if (!itens.length) {
       $('lista').innerHTML = vazio('Nenhum material cadastrado ainda', 'Quando vocês cadastrarem os materiais, eles aparecem aqui com a quantidade em estoque.');
       return;
@@ -95,7 +148,7 @@ h2{font-size:22px;margin:0 0 12px}
       <div class="item">
         <strong>${esc(m.nome)}</strong>
         <span class="qtd">${esc(m.quantidade ?? 0)} ${esc(m.unidade || '')}</span>
-        <small>${m.tipo === 'venda' ? 'Para vender' : 'Material de uso'}</small>
+        <small>${m.categoria === 'filamento' ? 'Filamento' : 'Acessórios'}${Number.isFinite(m.valor) ? ' · ' + esc(real(m.valor)) + ' cada' : ''}</small>
       </div>`).join('') + '</div>';
   }
 
@@ -106,12 +159,12 @@ h2{font-size:22px;margin:0 0 12px}
     }
     claude.use('user').then(async user => {
       if (!user) return;
-      const eu = await user.me();
+      eu = await user.me();
       const nome = (eu?.name || '').split(' ')[0];
       if (nome) { $('ola').textContent = `Olá, ${nome}!`; $('quem').textContent = eu.name; }
     });
 
-    const db = await claude.use('db');
+    db = await claude.use('db');
     if (!db) {
       $('lista').innerHTML = vazio('Não foi possível abrir o estoque', 'Entre na sua conta do Claude e abra a página de novo.');
       return;
@@ -119,13 +172,63 @@ h2{font-size:22px;margin:0 0 12px}
     const prazo = setTimeout(() => {
       $('lista').innerHTML = vazio('O estoque está demorando para carregar', 'Verifique sua internet. A página continua tentando.');
     }, 10000);
+    $('bNovo').disabled = false;
     db.collection('materiais').onSnapshot(
       snap => { clearTimeout(prazo); desenhar(snap.docs.map(d => d.data())); },
       () => { clearTimeout(prazo); $('lista').innerHTML = vazio('Não foi possível abrir o estoque', 'Tente abrir a página de novo em alguns minutos.'); }
     );
   }
+  const limpo = s => String(s || '').trim().replace(/\s+/g, ' ');
+  const chave = s => limpo(s).toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  $('bNovo').addEventListener('click', () => {
+    $('form').reset();
+    $('erro').textContent = '';
+    $('dlg').showModal();
+    $('fNome').focus();
+  });
+  $('bCancelar').addEventListener('click', () => $('dlg').close());
+
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nome = limpo($('fNome').value);
+    const categoria = $('fFil').checked ? 'filamento' : 'acessorios';
+    const valTxt = String($('fValor').value).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    const valor = valTxt === '' ? NaN : Number(valTxt);
+    const unidade = limpo($('fUnid').value) || 'un';
+    const qtdTxt = String($('fQtd').value).replace(',', '.').trim();
+    const quantidade = qtdTxt === '' ? 0 : Number(qtdTxt);
+    if (!nome) { $('erro').textContent = 'Escreva o nome do material.'; $('fNome').focus(); return; }
+    if (!Number.isFinite(valor) || valor < 0) { $('erro').textContent = 'Escreva o valor em reais, por exemplo 89,90.'; $('fValor').focus(); return; }
+    if (!Number.isFinite(quantidade) || quantidade < 0) { $('erro').textContent = 'A quantidade precisa ser um número igual ou maior que zero.'; $('fQtd').focus(); return; }
+    if (atuais.some(m => chave(m.nome) === chave(nome))) { $('erro').textContent = 'Já existe um material com esse nome.'; $('fNome').focus(); return; }
+
+    $('bSalvar').disabled = true;
+    $('bSalvar').textContent = 'Salvando…';
+    $('erro').textContent = '';
+    const id = crypto.randomUUID();
+    const quando = new Date().toISOString();
+    const quem = eu?.name || '';
+    try {
+      await db.doc('materiais/' + id).set({ id, nome, categoria, valor, unidade, quantidade, criadoEm: quando, criadoPor: quem });
+      if (quantidade > 0) {
+        await db.doc('movimentacoes/' + crypto.randomUUID()).set({ materialId: id, material: nome, tipo: 'entrada', quantidade, motivo: 'Estoque inicial no cadastro', quando, quem });
+      }
+      $('dlg').close();
+      $('ok').textContent = `"${nome}" cadastrado!`;
+      $('ok').hidden = false;
+      setTimeout(() => { $('ok').hidden = true; }, 3500);
+    } catch (err) {
+      $('erro').textContent = 'Não foi possível salvar. Verifique a internet e tente de novo. Se continuar, peça ao Caike para conferir sua permissão.';
+    } finally {
+      $('bSalvar').disabled = false;
+      $('bSalvar').textContent = 'Salvar material';
+    }
+  });
+
   iniciar();
 }
 </script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
