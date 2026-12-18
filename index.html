@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade. Tem um botão para cadastrar um material novo com nome, marca e categoria. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -56,6 +56,7 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
 .tipos label{display:flex;align-items:center;gap:8px;font-weight:600;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
 .tipos label:has(input:checked){background:var(--yel);color:var(--yink);border-color:var(--yel)}
 .tipos input{width:auto;min-height:0;accent-color:var(--yink)}
+label[hidden]{display:none}
 .erro{color:#d33;font-weight:700;margin:0;min-height:0}
 .erro:empty{display:none}
 .fim{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
@@ -108,6 +109,10 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
     <label for="fMarca">Marca
       <input id="fMarca" name="marca" maxlength="60" autocomplete="off" placeholder="Ex.: Voolt3D">
     </label>
+    <label for="fCor" id="lCor" hidden>Cor
+      <input id="fCor" name="cor" list="cores" maxlength="40" autocomplete="off" placeholder="Escolha ou escreva a cor">
+    </label>
+    <datalist id="cores"><option value="Preto"><option value="Branco"><option value="Cinza"><option value="Prata"><option value="Vermelho"><option value="Laranja"><option value="Amarelo"><option value="Dourado"><option value="Verde"><option value="Azul"><option value="Roxo"><option value="Rosa"><option value="Marrom"><option value="Bege"><option value="Transparente"></datalist>
     <p class="erro" id="erro" role="alert"></p>
     <div class="fim">
       <button type="button" id="bCancelar">Cancelar</button>
@@ -137,7 +142,7 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
       <div class="item">
         <strong>${esc(m.nome)}</strong>
         <span class="qtd">${esc(m.quantidade ?? 0)}</span>
-        <small>${m.marca ? esc(m.marca) + ' · ' : ''}${m.categoria === 'filamento' ? 'Filamento' : 'Acessórios'}</small>
+        <small>${m.categoria === 'filamento' ? 'Filamento' : 'Acessórios'}${m.marca ? ' · ' + esc(m.marca) : ''}${m.cor ? ' · ' + esc(m.cor) : ''}</small>
       </div>`).join('') + '</div>';
   }
 
@@ -174,6 +179,7 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
   $('bNovo').addEventListener('click', () => {
     $('form').reset();
     $('fMarca').value = GEN;
+    $('lCor').hidden = true;
     $('erro').textContent = '';
     $('dlg').showModal();
     $('fNome').focus();
@@ -182,7 +188,9 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
     const m = limpo($('fMarca').value);
     if ($('fAce').checked && !m) $('fMarca').value = GEN;
     if ($('fFil').checked && m === GEN) $('fMarca').value = '';
+    $('lCor').hidden = !$('fFil').checked;
   });
+  $('form').addEventListener('input', () => { $('erro').textContent = ''; });
   $('bCancelar').addEventListener('click', () => $('dlg').close());
 
   $('form').addEventListener('submit', async e => {
@@ -190,8 +198,10 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
     const nome = limpo($('fNome').value);
     const categoria = $('fFil').checked ? 'filamento' : 'acessorios';
     const marca = limpo($('fMarca').value) || (categoria === 'acessorios' ? GEN : '');
+    const cor = categoria === 'filamento' ? limpo($('fCor').value) : '';
     if (!nome) { $('erro').textContent = 'Escreva o nome do material.'; $('fNome').focus(); return; }
-    if (atuais.some(m => chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca))) { $('erro').textContent = 'Já existe um material com esse nome e essa marca.'; $('fNome').focus(); return; }
+    if (categoria === 'filamento' && !cor) { $('erro').textContent = 'Escolha a cor do filamento.'; $('fCor').focus(); return; }
+    if (atuais.some(m => chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca) && chave(m.cor) === chave(cor))) { $('erro').textContent = cor ? 'Já existe esse filamento com essa marca e essa cor.' : 'Já existe um material com esse nome e essa marca.'; $('fNome').focus(); return; }
 
     $('bSalvar').disabled = true;
     $('bSalvar').textContent = 'Salvando…';
@@ -200,7 +210,7 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--yel);outline-of
     const quando = new Date().toISOString();
     const quem = eu?.name || '';
     try {
-      await db.doc('materiais/' + id).set({ id, nome, marca, categoria, quantidade: 0, criadoEm: quando, criadoPor: quem });
+      await db.doc('materiais/' + id).set({ id, nome, marca, categoria, ...(cor ? { cor } : {}), quantidade: 0, criadoEm: quando, criadoPor: quem });
       $('dlg').close();
       $('ok').textContent = `"${nome}" cadastrado!`;
       $('ok').hidden = false;
