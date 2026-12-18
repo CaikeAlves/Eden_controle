@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão para registrar a entrada de material com quantidade e valor pago, e um botão para ver o histórico de entradas e saídas. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -40,6 +40,17 @@ h2{font-size:22px;margin:0 0 12px}
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
 .item small{color:var(--soft);font-size:14px}
 .item .qtd{font-weight:800;font-size:20px;text-align:right;grid-row:span 2;align-self:center}
+.item .qtd small{display:block;font-weight:600;font-size:13px}
+.resumo{background:var(--card);border-radius:12px;padding:12px 14px;margin:0;font-size:15px}
+.resumo:empty{display:none}
+.hist{display:grid;gap:0;max-height:min(60vh,520px);overflow:auto;border-top:1px solid var(--line)}
+.mov{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mov small{color:var(--soft);font-size:14px}
+.mov .q{font-weight:800;text-align:right}
+.mov .q.ent{color:light-dark(#1a7f37,#4ac26b)}
+.mov .q.sai{color:#d33}
+.box{padding:24px;display:grid;gap:16px}
+.box h3{font-size:24px;font-weight:800;margin:0;line-height:1.1}
 .vazio{background:var(--card);border-radius:14px;padding:28px 24px;text-align:center}
 .vazio b{display:block;font-size:19px;margin-bottom:4px}
 .vazio p{margin:0;color:var(--soft)}
@@ -87,8 +98,9 @@ label[hidden]{display:none}
       <button class="pri" id="bNovo" disabled>Novo material</button>
       <button id="bEntrada" disabled>Registrar entrada</button>
       <button id="bSaida" disabled>Registrar saída</button>
+      <button id="bHist" disabled>Ver histórico</button>
     </div>
-    <p class="aviso" id="aviso">Entrada e saída ainda não funcionam: são o próximo passo.</p>
+    <p class="aviso" id="aviso">A saída ainda não funciona: é o próximo passo.</p>
 
     <h2>Estoque</h2>
     <div id="lista"><div class="vazio"><b>Carregando…</b><p>Buscando os materiais.</p></div></div>
@@ -120,12 +132,44 @@ label[hidden]{display:none}
     </div>
   </form>
 </dialog>
+<dialog id="dlgE" aria-labelledby="dlgET">
+  <form id="formE" novalidate>
+    <h3 id="dlgET">Registrar entrada</h3>
+    <label for="eMat">Material
+      <select id="eMat" name="material"></select>
+    </label>
+    <label for="eQtd">Quantidade que chegou
+      <input id="eQtd" name="quantidade" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 10">
+    </label>
+    <label for="eVal">Valor pago por unidade (R$)
+      <input id="eVal" name="valor" inputmode="decimal" autocomplete="off" placeholder="Ex.: 2,50">
+    </label>
+    <p class="resumo" id="eRes" aria-live="polite"></p>
+    <p class="erro" id="eErro" role="alert"></p>
+    <div class="fim">
+      <button type="button" id="eCancelar">Cancelar</button>
+      <button type="submit" class="pri" id="eSalvar">Salvar entrada</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlgH" aria-labelledby="dlgHT">
+  <div class="box">
+    <h3 id="dlgHT">Histórico de entradas e saídas</h3>
+    <label for="hMat">Mostrar
+      <select id="hMat"><option value="">Todos os materiais</option></select>
+    </label>
+    <div id="hLista"></div>
+    <div class="fim"><button type="button" class="pri" id="hFechar">Fechar</button></div>
+  </div>
+</dialog>
 <div class="ok" id="ok" role="status" hidden></div>
 <script>
 {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let db = null, eu = null, atuais = [];
+  let db = null, eu = null, atuais = [], movs = [];
+  const real = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const nomeMat = m => m.nome + (m.marca ? ' · ' + m.marca : '') + (m.cor ? ' · ' + m.cor : '');
   const vazio = (t, p) => `<div class="vazio"><b>${esc(t)}</b><p>${esc(p)}</p></div>`;
 
   function desenhar(itens) {
@@ -138,10 +182,11 @@ label[hidden]{display:none}
       return;
     }
     itens.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    $('bEntrada').disabled = false;
     $('lista').innerHTML = '<div class="lista">' + itens.map(m => `
       <div class="item">
         <strong>${esc(m.nome)}</strong>
-        <span class="qtd">${esc(m.quantidade ?? 0)}</span>
+        <span class="qtd">${esc(m.quantidade ?? 0)}${m.valorMedio ? `<small>médio ${esc(real(m.valorMedio))}</small>` : ''}</span>
         <small>${m.categoria === 'filamento' ? 'Filamento' : 'Acessórios'}${m.marca ? ' · ' + esc(m.marca) : ''}${m.cor ? ' · ' + esc(m.cor) : ''}</small>
       </div>`).join('') + '</div>';
   }
@@ -167,6 +212,11 @@ label[hidden]{display:none}
       $('lista').innerHTML = vazio('O estoque está demorando para carregar', 'Verifique sua internet. A página continua tentando.');
     }, 10000);
     $('bNovo').disabled = false;
+    $('bHist').disabled = false;
+    db.collection('movimentacoes').onSnapshot(
+      snap => { movs = snap.docs.map(d => d.data()); if ($('dlgH').open) desenharHist(); },
+      () => { movs = null; if ($('dlgH').open) desenharHist(); }
+    );
     db.collection('materiais').onSnapshot(
       snap => { clearTimeout(prazo); desenhar(snap.docs.map(d => d.data())); },
       () => { clearTimeout(prazo); $('lista').innerHTML = vazio('Não foi possível abrir o estoque', 'Tente abrir a página de novo em alguns minutos.'); }
@@ -222,6 +272,100 @@ label[hidden]{display:none}
       $('bSalvar').textContent = 'Salvar material';
     }
   });
+
+  // ---- Entrada ----
+  const numero = s => {
+    let t = String(s || '').trim().replace(/[R$\s]/g, '');
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    return t && /^\d*\.?\d+$/.test(t) ? Number(t) : NaN;
+  };
+  const material = id => atuais.find(m => m.id === id);
+  function resumoEntrada() {
+    const m = material($('eMat').value), q = Number($('eQtd').value), v = numero($('eVal').value);
+    if (!m) { $('eRes').textContent = ''; return; }
+    const qa = Number(m.quantidade) || 0, ma = Number(m.valorMedio) || 0;
+    let t = `No estoque agora: ${qa}` + (qa > 0 && ma ? `, valor médio ${real(ma)}` : '') + '.';
+    if (Number.isInteger(q) && q > 0 && v >= 0) {
+      const novo = (qa * ma + q * v) / (qa + q);
+      t += ` Total desta compra: ${real(q * v)}. Depois da entrada: ${qa + q}, valor médio ${real(novo)}.`;
+    }
+    $('eRes').textContent = t;
+  }
+  $('bEntrada').addEventListener('click', () => {
+    if (!atuais.length) { $('ok').textContent = 'Cadastre um material primeiro.'; $('ok').hidden = false; setTimeout(() => { $('ok').hidden = true; }, 3500); return; }
+    $('formE').reset();
+    $('eMat').innerHTML = '<option value="">Escolha o material</option>' + atuais.map(m => `<option value="${esc(m.id)}">${esc(nomeMat(m))}</option>`).join('');
+    $('eErro').textContent = '';
+    resumoEntrada();
+    $('dlgE').showModal();
+    $('eMat').focus();
+  });
+  $('formE').addEventListener('input', () => { $('eErro').textContent = ''; resumoEntrada(); });
+  $('formE').addEventListener('change', resumoEntrada);
+  $('eCancelar').addEventListener('click', () => $('dlgE').close());
+  $('formE').addEventListener('submit', async e => {
+    e.preventDefault();
+    const m = material($('eMat').value);
+    const q = Number($('eQtd').value);
+    const v = numero($('eVal').value);
+    if (!m) { $('eErro').textContent = 'Escolha o material.'; $('eMat').focus(); return; }
+    if (!Number.isInteger(q) || q <= 0) { $('eErro').textContent = 'Escreva quantas unidades chegaram (número inteiro, maior que zero).'; $('eQtd').focus(); return; }
+    if (!(v >= 0)) { $('eErro').textContent = 'Escreva o valor pago por unidade. Ex.: 2,50'; $('eVal').focus(); return; }
+
+    const qa = Number(m.quantidade) || 0, ma = Number(m.valorMedio) || 0;
+    const qn = qa + q;
+    const mn = Math.round(((qa * ma + q * v) / qn) * 10000) / 10000;
+    const quando = new Date().toISOString();
+    const quem = eu?.name || '';
+    $('eSalvar').disabled = true;
+    $('eSalvar').textContent = 'Salvando…';
+    try {
+      await db.doc('materiais/' + m.id).update({ quantidade: qn, valorMedio: mn, atualizadoEm: quando });
+      const id = crypto.randomUUID();
+      await db.doc('movimentacoes/' + id).set({
+        id, tipo: 'entrada', materialId: m.id, materialNome: nomeMat(m),
+        quantidade: q, valorUnitario: v, valorTotal: Math.round(q * v * 100) / 100,
+        quantidadeDepois: qn, valorMedioDepois: mn, quando, quem
+      });
+      $('dlgE').close();
+      $('ok').textContent = `Entrada de ${q} em "${m.nome}" salva!`;
+      $('ok').hidden = false;
+      setTimeout(() => { $('ok').hidden = true; }, 3500);
+    } catch (err) {
+      $('eErro').textContent = 'Não foi possível salvar. Verifique a internet e tente de novo. Se continuar, peça ao Caike para conferir sua permissão.';
+    } finally {
+      $('eSalvar').disabled = false;
+      $('eSalvar').textContent = 'Salvar entrada';
+    }
+  });
+
+  // ---- Histórico ----
+  const dataHora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  function desenharHist() {
+    if (movs === null) { $('hLista').innerHTML = vazio('Não foi possível abrir o histórico', 'Tente de novo em alguns minutos.'); return; }
+    const f = $('hMat').value;
+    const lista = movs.filter(x => !f || x.materialId === f).sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+    if (!lista.length) { $('hLista').innerHTML = vazio('Nada por aqui ainda', 'As entradas e saídas aparecem aqui, da mais nova para a mais antiga.'); return; }
+    $('hLista').innerHTML = '<div class="hist">' + lista.map(x => {
+      const ent = x.tipo === 'entrada';
+      const atual = material(x.materialId);
+      return `<div class="mov">
+        <strong>${esc(atual ? nomeMat(atual) : x.materialNome)}</strong>
+        <span class="q ${ent ? 'ent' : 'sai'}">${ent ? '+' : '−'}${esc(x.quantidade)}</span>
+        <small>${ent ? 'Entrada' : 'Saída'} · ${esc(dataHora(x.quando))}${x.quem ? ' · ' + esc(x.quem) : ''}${ent && x.valorUnitario != null ? ` · ${esc(real(x.valorUnitario))} cada (total ${esc(real(x.valorTotal))})` : ''}</small>
+        <small style="text-align:right">fica ${esc(x.quantidadeDepois ?? '')}</small>
+      </div>`;
+    }).join('') + '</div>';
+  }
+  $('bHist').addEventListener('click', () => {
+    const sel = $('hMat').value;
+    $('hMat').innerHTML = '<option value="">Todos os materiais</option>' + atuais.map(m => `<option value="${esc(m.id)}">${esc(nomeMat(m))}</option>`).join('');
+    $('hMat').value = atuais.some(m => m.id === sel) ? sel : '';
+    desenharHist();
+    $('dlgH').showModal();
+  });
+  $('hMat').addEventListener('change', desenharHist);
+  $('hFechar').addEventListener('click', () => $('dlgH').close());
 
   iniciar();
 }
