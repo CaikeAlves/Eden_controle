@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, e o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor ou apagar o material quando o estoque está zerado, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, e o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -44,6 +44,11 @@ h2{font-size:22px;margin:0 0 12px}
 .item button{grid-row:span 2;min-height:44px;padding:0 14px}
 .trava{color:var(--soft);font-size:14px;margin:-8px 0 0}
 .trava[hidden]{display:none}
+.apagar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-top:1px solid var(--line);padding-top:14px}
+.apagar[hidden]{display:none}
+.apagar p{margin:0;color:var(--soft);font-size:14px;flex:1 1 180px}
+button.perigo{color:#d33;border-color:#d33;background:transparent}
+button.perigo.certeza{background:#d33;color:#fff}
 .resumo{background:var(--card);border-radius:12px;padding:12px 14px;margin:0;font-size:15px}
 .resumo:empty{display:none}
 .hist{display:grid;gap:0;max-height:min(60vh,520px);overflow:auto;border-top:1px solid var(--line)}
@@ -146,6 +151,10 @@ label[hidden]{display:none}
     </label>
     <datalist id="cores"><option value="Preto"><option value="Branco"><option value="Cinza"><option value="Prata"><option value="Vermelho"><option value="Laranja"><option value="Amarelo"><option value="Dourado"><option value="Verde"><option value="Azul"><option value="Roxo"><option value="Rosa"><option value="Marrom"><option value="Bege"><option value="Transparente"></datalist>
     <p class="erro" id="erro" role="alert"></p>
+    <div class="apagar" id="fApagar" hidden>
+      <button type="button" class="perigo" id="bApagar">Apagar material</button>
+      <p id="fApagarMsg"></p>
+    </div>
     <div class="fim">
       <button type="button" id="bCancelar">Cancelar</button>
       <button type="submit" class="pri" id="bSalvar">Salvar material</button>
@@ -309,11 +318,58 @@ label[hidden]{display:none}
     }
     $('fAce').disabled = $('fFil').disabled = !!m;
     $('fTrava').hidden = !m;
+    prepApagar(m);
     $('lCor').hidden = !$('fFil').checked;
     $('erro').textContent = '';
     $('dlg').showModal();
     $('fNome').focus();
   }
+  const usadoEm = m => (produtos || []).filter(p => (p.materiais || []).some(x => x.materialId === m.id));
+  function prepApagar(m) {
+    $('fApagar').hidden = !m;
+    if (!m) return;
+    const b = $('bApagar');
+    b.classList.remove('certeza');
+    b.textContent = 'Apagar material';
+    const qtd = Number(m.quantidade) || 0;
+    const prods = usadoEm(m);
+    if (qtd > 0) {
+      b.disabled = true;
+      $('fApagarMsg').textContent = `Só dá para apagar com o estoque zerado. Agora tem ${fmtQ(qtd)} ${unid(m)}. Dê saída antes.`;
+    } else if (prods.length) {
+      b.disabled = true;
+      $('fApagarMsg').textContent = 'Está sendo usado no produto ' + prods.map(p => p.nome).join(', ') + '. Tire ele do produto antes de apagar.';
+    } else {
+      b.disabled = false;
+      $('fApagarMsg').textContent = 'O histórico de entradas e saídas continua guardado.';
+    }
+  }
+  $('bApagar').addEventListener('click', async () => {
+    const b = $('bApagar');
+    const m = editMat && material(editMat.id);
+    if (!m) return;
+    if ((Number(m.quantidade) || 0) > 0 || usadoEm(m).length) { prepApagar(m); return; }
+    if (!b.classList.contains('certeza')) {
+      b.classList.add('certeza');
+      b.textContent = 'Clique de novo para apagar';
+      $('fApagarMsg').textContent = `Tem certeza? "${nomeMat(m)}" some do estoque.`;
+      return;
+    }
+    b.disabled = true;
+    b.textContent = 'Apagando…';
+    try {
+      await db.doc('materiais/' + m.id).delete();
+      $('dlg').close();
+      $('ok').textContent = `"${m.nome}" apagado.`;
+      $('ok').hidden = false;
+      setTimeout(() => { $('ok').hidden = true; }, 3500);
+    } catch (err) {
+      b.disabled = false;
+      b.classList.remove('certeza');
+      b.textContent = 'Apagar material';
+      $('fApagarMsg').textContent = 'Não foi possível apagar. Verifique a internet e tente de novo.';
+    }
+  });
   $('bNovo').addEventListener('click', () => abrirMat());
   $('lista').addEventListener('click', e => {
     const id = e.target.closest('[data-mat]')?.dataset.mat;
