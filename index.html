@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão para registrar a entrada de material com quantidade e valor pago, e um botão para ver o histórico de entradas e saídas. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, e um botão para ver o histórico de entradas e saídas. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -100,7 +100,7 @@ label[hidden]{display:none}
       <button id="bSaida" disabled>Registrar saída</button>
       <button id="bHist" disabled>Ver histórico</button>
     </div>
-    <p class="aviso" id="aviso">A saída ainda não funciona: é o próximo passo.</p>
+    <div class="aviso"></div>
 
     <h2>Estoque</h2>
     <div id="lista"><div class="vazio"><b>Carregando…</b><p>Buscando os materiais.</p></div></div>
@@ -152,6 +152,26 @@ label[hidden]{display:none}
     </div>
   </form>
 </dialog>
+<dialog id="dlgS" aria-labelledby="dlgST">
+  <form id="formS" novalidate>
+    <h3 id="dlgST">Registrar saída</h3>
+    <label for="sMat">Material
+      <select id="sMat" name="material"></select>
+    </label>
+    <label for="sQtd">Quantidade que saiu
+      <input id="sQtd" name="quantidade" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 2">
+    </label>
+    <label for="sObs">Observação <small>(opcional)</small>
+      <input id="sObs" name="observacao" maxlength="200" autocomplete="off" placeholder="Ex.: pedido da Maria">
+    </label>
+    <p class="resumo" id="sRes" aria-live="polite"></p>
+    <p class="erro" id="sErro" role="alert"></p>
+    <div class="fim">
+      <button type="button" id="sCancelar">Cancelar</button>
+      <button type="submit" class="pri" id="sSalvar">Dar baixa</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="dlgH" aria-labelledby="dlgHT">
   <div class="box">
     <h3 id="dlgHT">Histórico de entradas e saídas</h3>
@@ -183,6 +203,7 @@ label[hidden]{display:none}
     }
     itens.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     $('bEntrada').disabled = false;
+    $('bSaida').disabled = false;
     $('lista').innerHTML = '<div class="lista">' + itens.map(m => `
       <div class="item">
         <strong>${esc(m.nome)}</strong>
@@ -339,6 +360,61 @@ label[hidden]{display:none}
     }
   });
 
+  // ---- Saída ----
+  const aviso = t => { $('ok').textContent = t; $('ok').hidden = false; setTimeout(() => { $('ok').hidden = true; }, 3500); };
+  function resumoSaida() {
+    const m = material($('sMat').value), q = Number($('sQtd').value);
+    if (!m) { $('sRes').textContent = ''; return; }
+    const qa = Number(m.quantidade) || 0;
+    let t = `No estoque agora: ${qa}.`;
+    if (Number.isInteger(q) && q > 0) t += q > qa ? ` Não dá para tirar ${q}: só tem ${qa}.` : ` Depois da saída: ${qa - q}.`;
+    $('sRes').textContent = t;
+  }
+  $('bSaida').addEventListener('click', () => {
+    const com = atuais.filter(m => (Number(m.quantidade) || 0) > 0);
+    if (!com.length) { aviso('Nenhum material tem estoque para dar baixa.'); return; }
+    $('formS').reset();
+    $('sMat').innerHTML = '<option value="">Escolha o material</option>' + com.map(m => `<option value="${esc(m.id)}">${esc(nomeMat(m))} (tem ${esc(m.quantidade)})</option>`).join('');
+    $('sErro').textContent = '';
+    resumoSaida();
+    $('dlgS').showModal();
+    $('sMat').focus();
+  });
+  $('formS').addEventListener('input', () => { $('sErro').textContent = ''; resumoSaida(); });
+  $('formS').addEventListener('change', resumoSaida);
+  $('sCancelar').addEventListener('click', () => $('dlgS').close());
+  $('formS').addEventListener('submit', async e => {
+    e.preventDefault();
+    const m = material($('sMat').value);
+    const q = Number($('sQtd').value);
+    const obs = limpo($('sObs').value);
+    if (!m) { $('sErro').textContent = 'Escolha o material.'; $('sMat').focus(); return; }
+    if (!Number.isInteger(q) || q <= 0) { $('sErro').textContent = 'Escreva quantas unidades saíram (número inteiro, maior que zero).'; $('sQtd').focus(); return; }
+    const qa = Number(m.quantidade) || 0;
+    if (q > qa) { $('sErro').textContent = `Só tem ${qa} no estoque. Não dá para tirar ${q}.`; $('sQtd').focus(); return; }
+
+    const qn = qa - q;
+    const quando = new Date().toISOString();
+    $('sSalvar').disabled = true;
+    $('sSalvar').textContent = 'Salvando…';
+    try {
+      await db.doc('materiais/' + m.id).update({ quantidade: qn, atualizadoEm: quando });
+      const id = crypto.randomUUID();
+      await db.doc('movimentacoes/' + id).set({
+        id, tipo: 'saida', materialId: m.id, materialNome: nomeMat(m),
+        quantidade: q, ...(obs ? { observacao: obs } : {}),
+        quantidadeDepois: qn, valorMedioDepois: Number(m.valorMedio) || 0, quando, quem: eu?.name || ''
+      });
+      $('dlgS').close();
+      aviso(`Saída de ${q} em "${m.nome}" registrada!`);
+    } catch (err) {
+      $('sErro').textContent = 'Não foi possível salvar. Verifique a internet e tente de novo. Se continuar, peça ao Caike para conferir sua permissão.';
+    } finally {
+      $('sSalvar').disabled = false;
+      $('sSalvar').textContent = 'Dar baixa';
+    }
+  });
+
   // ---- Histórico ----
   const dataHora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   function desenharHist() {
@@ -352,7 +428,7 @@ label[hidden]{display:none}
       return `<div class="mov">
         <strong>${esc(atual ? nomeMat(atual) : x.materialNome)}</strong>
         <span class="q ${ent ? 'ent' : 'sai'}">${ent ? '+' : '−'}${esc(x.quantidade)}</span>
-        <small>${ent ? 'Entrada' : 'Saída'} · ${esc(dataHora(x.quando))}${x.quem ? ' · ' + esc(x.quem) : ''}${ent && x.valorUnitario != null ? ` · ${esc(real(x.valorUnitario))} cada (total ${esc(real(x.valorTotal))})` : ''}</small>
+        <small>${ent ? 'Entrada' : 'Saída'} · ${esc(dataHora(x.quando))}${x.quem ? ' · ' + esc(x.quem) : ''}${ent && x.valorUnitario != null ? ` · ${esc(real(x.valorUnitario))} cada (total ${esc(real(x.valorTotal))})` : ''}${x.observacao ? ' · ' + esc(x.observacao) : ''}</small>
         <small style="text-align:right">fica ${esc(x.quantidadeDepois ?? '')}</small>
       </div>`;
     }).join('') + '</div>';
