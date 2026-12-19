@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, e um botão para ver o histórico de entradas e saídas. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, e o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -71,6 +71,17 @@ label[hidden]{display:none}
 .erro{color:#d33;font-weight:700;margin:0;min-height:0}
 .erro:empty{display:none}
 .fim{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.prod{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.prod small{color:var(--soft);font-size:14px}
+.prod button{min-height:40px;padding:0 14px;grid-row:span 2}
+.linhas{display:grid;gap:8px}
+.linha{display:grid;grid-template-columns:minmax(0,1fr) 92px auto 44px;gap:6px;align-items:center}
+.linha input{padding:0 10px}
+.linha .un{color:var(--soft);font-size:14px;min-width:20px}
+.linha button{min-height:44px;padding:0;font-size:20px;line-height:1}
+.mats{border:0;padding:0;margin:0;display:grid;gap:8px}
+.mats legend{font-weight:700;font-size:15px;margin-bottom:6px;padding:0}
+.mais{justify-self:start}
 .ok{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-weight:700;z-index:9;width:max-content;max-width:90vw;text-align:center}
 .ok[hidden]{display:none}
 @media(max-width:520px){.nums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.num.total{grid-column:1/-1}}
@@ -99,11 +110,16 @@ label[hidden]{display:none}
       <button id="bEntrada" disabled>Registrar entrada</button>
       <button id="bSaida" disabled>Registrar saída</button>
       <button id="bHist" disabled>Ver histórico</button>
+      <button id="bProd" disabled>Novo produto</button>
     </div>
     <div class="aviso"></div>
 
     <h2>Estoque</h2>
     <div id="lista"><div class="vazio"><b>Carregando…</b><p>Buscando os materiais.</p></div></div>
+
+    <h2 style="margin-top:40px">Produtos</h2>
+    <p class="sub" style="margin-bottom:12px">O que vocês imprimem e quanto material cada um gasta, mais ou menos.</p>
+    <div id="pLista"><div class="vazio"><b>Carregando…</b><p>Buscando os produtos.</p></div></div>
   </div>
 </main>
 
@@ -182,12 +198,31 @@ label[hidden]{display:none}
     <div class="fim"><button type="button" class="pri" id="hFechar">Fechar</button></div>
   </div>
 </dialog>
+<dialog id="dlgP" aria-labelledby="dlgPT">
+  <form id="formP" novalidate>
+    <h3 id="dlgPT">Novo produto</h3>
+    <label for="pNome">Nome do produto
+      <input id="pNome" name="produto" maxlength="80" autocomplete="off" placeholder="Ex.: Chaveiro de coração">
+    </label>
+    <fieldset class="mats">
+      <legend>Material estimado para fazer 1 unidade</legend>
+      <div class="linhas" id="pLinhas"></div>
+      <button type="button" class="mais" id="pMais">+ Adicionar material</button>
+      <small style="color:var(--soft);font-size:14px">Filamento em gramas (g). Acessórios em unidades (un).</small>
+    </fieldset>
+    <p class="erro" id="pErro" role="alert"></p>
+    <div class="fim">
+      <button type="button" id="pCancelar">Cancelar</button>
+      <button type="submit" class="pri" id="pSalvar">Salvar produto</button>
+    </div>
+  </form>
+</dialog>
 <div class="ok" id="ok" role="status" hidden></div>
 <script>
 {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let db = null, eu = null, atuais = [], movs = [];
+  let db = null, eu = null, atuais = [], movs = [], produtos = undefined;
   const real = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const nomeMat = m => m.nome + (m.marca ? ' · ' + m.marca : '') + (m.cor ? ' · ' + m.cor : '');
   const vazio = (t, p) => `<div class="vazio"><b>${esc(t)}</b><p>${esc(p)}</p></div>`;
@@ -204,6 +239,7 @@ label[hidden]{display:none}
     itens.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     $('bEntrada').disabled = false;
     $('bSaida').disabled = false;
+    desenharProd();
     $('lista').innerHTML = '<div class="lista">' + itens.map(m => `
       <div class="item">
         <strong>${esc(m.nome)}</strong>
@@ -234,9 +270,14 @@ label[hidden]{display:none}
     }, 10000);
     $('bNovo').disabled = false;
     $('bHist').disabled = false;
+    $('bProd').disabled = false;
     db.collection('movimentacoes').onSnapshot(
       snap => { movs = snap.docs.map(d => d.data()); if ($('dlgH').open) desenharHist(); },
       () => { movs = null; if ($('dlgH').open) desenharHist(); }
+    );
+    db.collection('produtos').onSnapshot(
+      snap => { produtos = snap.docs.map(d => d.data()); desenharProd(); },
+      () => { produtos = null; desenharProd(); }
     );
     db.collection('materiais').onSnapshot(
       snap => { clearTimeout(prazo); desenhar(snap.docs.map(d => d.data())); },
@@ -442,6 +483,99 @@ label[hidden]{display:none}
   });
   $('hMat').addEventListener('change', desenharHist);
   $('hFechar').addEventListener('click', () => $('dlgH').close());
+
+  // ---- Produtos ----
+  const unid = m => m?.categoria === 'filamento' ? 'g' : 'un';
+  const fmtQ = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  let editando = null;
+  function desenharProd() {
+    if (produtos === undefined) return;
+    if (produtos === null) { $('pLista').innerHTML = vazio('Não foi possível abrir os produtos', 'Tente abrir a página de novo em alguns minutos.'); return; }
+    if (!produtos.length) { $('pLista').innerHTML = vazio('Nenhum produto cadastrado ainda', 'Use o botão "Novo produto" para cadastrar o que vocês imprimem e o material que cada um gasta.'); return; }
+    const lista = [...produtos].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    $('pLista').innerHTML = '<div class="lista">' + lista.map(p => `
+      <div class="prod">
+        <strong>${esc(p.nome)}</strong>
+        <button type="button" data-editar="${esc(p.id)}" aria-label="Editar ${esc(p.nome)}">Editar</button>
+        <small>${(p.materiais || []).map(x => { const m = material(x.materialId); return esc(m ? nomeMat(m) : x.materialNome) + ': ' + esc(fmtQ(x.quantidade)) + ' ' + esc(m ? unid(m) : x.unidade); }).join(' · ') || 'Sem material'}</small>
+      </div>`).join('') + '</div>';
+  }
+  function linhaP(x) {
+    const d = document.createElement('div');
+    d.className = 'linha';
+    d.innerHTML = `<select aria-label="Material"><option value="">Escolha o material</option>${atuais.map(m => `<option value="${esc(m.id)}">${esc(nomeMat(m))}</option>`).join('')}</select>
+      <input inputmode="decimal" autocomplete="off" aria-label="Quantidade estimada" placeholder="Qtd.">
+      <span class="un"></span>
+      <button type="button" aria-label="Tirar este material">×</button>`;
+    const [sel, inp, un, tirar] = d.children;
+    const atualiza = () => { un.textContent = sel.value ? unid(material(sel.value)) : ''; };
+    if (x) { sel.value = x.materialId; inp.value = String(x.quantidade).replace('.', ','); }
+    sel.addEventListener('change', atualiza);
+    tirar.addEventListener('click', () => { d.remove(); if (!$('pLinhas').children.length) $('pLinhas').append(linhaP()); });
+    atualiza();
+    return d;
+  }
+  function abrirProd(p) {
+    if (!atuais.length) { aviso('Cadastre um material primeiro.'); return; }
+    editando = p || null;
+    $('formP').reset();
+    $('dlgPT').textContent = p ? 'Editar produto' : 'Novo produto';
+    $('pNome').value = p ? p.nome : '';
+    $('pLinhas').replaceChildren(...((p?.materiais || []).filter(x => material(x.materialId)).map(linhaP)));
+    if (!$('pLinhas').children.length) $('pLinhas').append(linhaP());
+    $('pErro').textContent = '';
+    $('dlgP').showModal();
+    $('pNome').focus();
+  }
+  $('bProd').addEventListener('click', () => abrirProd());
+  $('pLista').addEventListener('click', e => {
+    const id = e.target.closest('[data-editar]')?.dataset.editar;
+    if (id) abrirProd((produtos || []).find(p => p.id === id));
+  });
+  $('pMais').addEventListener('click', () => { const l = linhaP(); $('pLinhas').append(l); l.querySelector('select').focus(); });
+  $('formP').addEventListener('input', () => { $('pErro').textContent = ''; });
+  $('formP').addEventListener('change', () => { $('pErro').textContent = ''; });
+  $('pCancelar').addEventListener('click', () => $('dlgP').close());
+  $('formP').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nome = limpo($('pNome').value);
+    if (!nome) { $('pErro').textContent = 'Escreva o nome do produto.'; $('pNome').focus(); return; }
+    if ((produtos || []).some(p => p.id !== editando?.id && chave(p.nome) === chave(nome))) { $('pErro').textContent = 'Já existe um produto com esse nome.'; $('pNome').focus(); return; }
+    const mats = [], vistos = new Set();
+    for (const l of $('pLinhas').children) {
+      const [sel, inp] = l.children;
+      if (!sel.value && !inp.value.trim()) continue;
+      const m = material(sel.value);
+      if (!m) { $('pErro').textContent = 'Escolha o material em todas as linhas (ou tire a linha no ×).'; sel.focus(); return; }
+      if (vistos.has(m.id)) { $('pErro').textContent = `"${m.nome}" está repetido. Deixe só uma linha para ele.`; sel.focus(); return; }
+      const q = numero(inp.value);
+      if (!(q > 0)) { $('pErro').textContent = `Escreva quanto vai de "${m.nome}" (${unid(m) === 'g' ? 'em gramas, ex.: 35' : 'em unidades, ex.: 2'}).`; inp.focus(); return; }
+      if (unid(m) === 'un' && !Number.isInteger(q)) { $('pErro').textContent = `"${m.nome}" é contado em unidades: use número inteiro.`; inp.focus(); return; }
+      vistos.add(m.id);
+      mats.push({ materialId: m.id, materialNome: nomeMat(m), quantidade: Math.round(q * 100) / 100, unidade: unid(m) });
+    }
+    if (!mats.length) { $('pErro').textContent = 'Coloque pelo menos um material.'; $('pLinhas').querySelector('select')?.focus(); return; }
+
+    const quando = new Date().toISOString();
+    const quem = eu?.name || '';
+    $('pSalvar').disabled = true;
+    $('pSalvar').textContent = 'Salvando…';
+    try {
+      if (editando) {
+        await db.doc('produtos/' + editando.id).update({ nome, materiais: mats, atualizadoEm: quando, atualizadoPor: quem });
+      } else {
+        const id = crypto.randomUUID();
+        await db.doc('produtos/' + id).set({ id, nome, materiais: mats, criadoEm: quando, criadoPor: quem });
+      }
+      $('dlgP').close();
+      aviso(editando ? `"${nome}" atualizado!` : `"${nome}" cadastrado!`);
+    } catch (err) {
+      $('pErro').textContent = 'Não foi possível salvar. Verifique a internet e tente de novo. Se continuar, peça ao Caike para conferir sua permissão.';
+    } finally {
+      $('pSalvar').disabled = false;
+      $('pSalvar').textContent = 'Salvar produto';
+    }
+  });
 
   iniciar();
 }
