@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, e o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, e o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -37,10 +37,13 @@ button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 .aviso{color:var(--soft);font-size:14px;margin:0 0 32px}
 h2{font-size:22px;margin:0 0 12px}
 .lista{border-top:1px solid var(--line)}
-.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
 .item small{color:var(--soft);font-size:14px}
 .item .qtd{font-weight:800;font-size:20px;text-align:right;grid-row:span 2;align-self:center}
 .item .qtd small{display:block;font-weight:600;font-size:13px}
+.item button{grid-row:span 2;min-height:44px;padding:0 14px}
+.trava{color:var(--soft);font-size:14px;margin:-8px 0 0}
+.trava[hidden]{display:none}
 .resumo{background:var(--card);border-radius:12px;padding:12px 14px;margin:0;font-size:15px}
 .resumo:empty{display:none}
 .hist{display:grid;gap:0;max-height:min(60vh,520px);overflow:auto;border-top:1px solid var(--line)}
@@ -134,6 +137,7 @@ label[hidden]{display:none}
       <label><input type="radio" name="categoria" id="fAce" value="acessorios" checked> Acessórios</label>
       <label><input type="radio" name="categoria" id="fFil" value="filamento"> Filamento</label>
     </fieldset>
+    <p class="trava" id="fTrava" hidden>A categoria não muda depois do cadastro, porque o estoque e os produtos contam filamento em gramas e acessório em unidades.</p>
     <label for="fMarca">Marca
       <input id="fMarca" name="marca" maxlength="60" autocomplete="off" placeholder="Ex.: Voolt3D">
     </label>
@@ -244,6 +248,7 @@ label[hidden]{display:none}
       <div class="item">
         <strong>${esc(m.nome)}</strong>
         <span class="qtd">${esc(m.quantidade ?? 0)}${m.valorMedio ? `<small>médio ${esc(real(m.valorMedio))}</small>` : ''}</span>
+        <button type="button" data-mat="${esc(m.id)}" aria-label="Editar ${esc(nomeMat(m))}">Editar</button>
         <small>${m.categoria === 'filamento' ? 'Filamento' : 'Acessórios'}${m.marca ? ' · ' + esc(m.marca) : ''}${m.cor ? ' · ' + esc(m.cor) : ''}</small>
       </div>`).join('') + '</div>';
   }
@@ -288,13 +293,32 @@ label[hidden]{display:none}
   const limpo = s => String(s || '').trim().replace(/\s+/g, ' ');
   const chave = s => limpo(s).toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-  $('bNovo').addEventListener('click', () => {
+  let editMat = null;
+  function abrirMat(m) {
+    editMat = m || null;
     $('form').reset();
-    $('fMarca').value = GEN;
-    $('lCor').hidden = true;
+    $('dlgT').textContent = m ? 'Editar material' : 'Novo material';
+    $('bSalvar').textContent = m ? 'Salvar alterações' : 'Salvar material';
+    if (m) {
+      $('fNome').value = m.nome || '';
+      $(m.categoria === 'filamento' ? 'fFil' : 'fAce').checked = true;
+      $('fMarca').value = m.marca || '';
+      $('fCor').value = m.cor || '';
+    } else {
+      $('fMarca').value = GEN;
+    }
+    $('fAce').disabled = $('fFil').disabled = !!m;
+    $('fTrava').hidden = !m;
+    $('lCor').hidden = !$('fFil').checked;
     $('erro').textContent = '';
     $('dlg').showModal();
     $('fNome').focus();
+  }
+  $('bNovo').addEventListener('click', () => abrirMat());
+  $('lista').addEventListener('click', e => {
+    const id = e.target.closest('[data-mat]')?.dataset.mat;
+    const m = id && material(id);
+    if (m) abrirMat(m);
   });
   for (const r of ['fAce', 'fFil']) $(r).addEventListener('change', () => {
     const m = limpo($('fMarca').value);
@@ -313,25 +337,30 @@ label[hidden]{display:none}
     const cor = categoria === 'filamento' ? limpo($('fCor').value) : '';
     if (!nome) { $('erro').textContent = 'Escreva o nome do material.'; $('fNome').focus(); return; }
     if (categoria === 'filamento' && !cor) { $('erro').textContent = 'Escolha a cor do filamento.'; $('fCor').focus(); return; }
-    if (atuais.some(m => chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca) && chave(m.cor) === chave(cor))) { $('erro').textContent = cor ? 'Já existe esse filamento com essa marca e essa cor.' : 'Já existe um material com esse nome e essa marca.'; $('fNome').focus(); return; }
+    if (atuais.some(m => m.id !== editMat?.id && chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca) && chave(m.cor) === chave(cor))) { $('erro').textContent = cor ? 'Já existe esse filamento com essa marca e essa cor.' : 'Já existe um material com esse nome e essa marca.'; $('fNome').focus(); return; }
 
     $('bSalvar').disabled = true;
     $('bSalvar').textContent = 'Salvando…';
     $('erro').textContent = '';
-    const id = crypto.randomUUID();
     const quando = new Date().toISOString();
     const quem = eu?.name || '';
+    const ed = editMat;
     try {
-      await db.doc('materiais/' + id).set({ id, nome, marca, categoria, ...(cor ? { cor } : {}), quantidade: 0, criadoEm: quando, criadoPor: quem });
+      if (ed) {
+        await db.doc('materiais/' + ed.id).update({ nome, marca, ...(categoria === 'filamento' ? { cor } : {}), atualizadoEm: quando, atualizadoPor: quem });
+      } else {
+        const id = crypto.randomUUID();
+        await db.doc('materiais/' + id).set({ id, nome, marca, categoria, ...(cor ? { cor } : {}), quantidade: 0, criadoEm: quando, criadoPor: quem });
+      }
       $('dlg').close();
-      $('ok').textContent = `"${nome}" cadastrado!`;
+      $('ok').textContent = ed ? `"${nome}" atualizado!` : `"${nome}" cadastrado!`;
       $('ok').hidden = false;
       setTimeout(() => { $('ok').hidden = true; }, 3500);
     } catch (err) {
       $('erro').textContent = 'Não foi possível salvar. Verifique a internet e tente de novo. Se continuar, peça ao Caike para conferir sua permissão.';
     } finally {
       $('bSalvar').disabled = false;
-      $('bSalvar').textContent = 'Salvar material';
+      $('bSalvar').textContent = editMat ? 'Salvar alterações' : 'Salvar material';
     }
   });
 
