@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor ou apagar o material quando o estoque está zerado, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, e o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor ou apagar o material quando o estoque está zerado, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório, e a área de pedidos dos clientes, com produtos, valor, data de entrega, situação (novo, em produção, pronto, entregue) e pagamento; ao marcar um pedido como pronto, informa o material gasto e dá baixa no estoque. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -90,9 +90,28 @@ label[hidden]{display:none}
 .mats{border:0;padding:0;margin:0;display:grid;gap:8px}
 .mats legend{font-weight:700;font-size:15px;margin-bottom:6px;padding:0}
 .mais{justify-self:start}
+.ped{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.ped small{color:var(--soft);font-size:14px}
+.ped .bts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;grid-row:span 3}
+.ped .bts button{min-height:40px;padding:0 14px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+.tag.novo{background:light-dark(#e8f0fe,#1c2a44)}
+.tag.producao{background:var(--yel);color:var(--yink);border-color:var(--yel)}
+.tag.pronto{background:light-dark(#dff5e3,#16331f)}
+.tag.entregue{color:var(--soft)}
+.tag.atraso{color:#d33;border-color:#d33}
+.tag.pg-nao{color:#d33;border-color:#d33}
+.tag.pg-pago{color:light-dark(#1a7f37,#4ac26b);border-color:currentColor}
+.duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.linha.it{grid-template-columns:minmax(0,1fr) 92px 44px}
+.filtro{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filtro button{min-height:40px;padding:0 14px}
+.filtro button[aria-pressed=true]{background:var(--yel);color:var(--yink);border-color:var(--yel)}
+textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;resize:vertical}
 .ok{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-weight:700;z-index:9;width:max-content;max-width:90vw;text-align:center}
 .ok[hidden]{display:none}
-@media(max-width:520px){.nums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.num.total{grid-column:1/-1}}
+@media(max-width:520px){.ped{grid-template-columns:minmax(0,1fr)}.ped .bts{grid-row:auto;justify-content:flex-start;order:3}.nums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.num.total{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -119,6 +138,7 @@ label[hidden]{display:none}
       <button id="bSaida" disabled>Registrar saída</button>
       <button id="bHist" disabled>Ver histórico</button>
       <button id="bProd" disabled>Novo produto</button>
+      <button id="bPed" disabled>Novo pedido</button>
     </div>
     <div class="aviso"></div>
 
@@ -128,6 +148,15 @@ label[hidden]{display:none}
     <h2 style="margin-top:40px">Produtos</h2>
     <p class="sub" style="margin-bottom:12px">O que vocês imprimem e quanto material cada um gasta, mais ou menos.</p>
     <div id="pLista"><div class="vazio"><b>Carregando…</b><p>Buscando os produtos.</p></div></div>
+
+    <h2 style="margin-top:40px">Pedidos</h2>
+    <p class="sub" style="margin-bottom:12px">Os pedidos dos clientes, do mais urgente para o menos urgente. Ao marcar como pronto, vocês dizem o material gasto e ele sai do estoque.</p>
+    <div class="filtro" id="oFiltro">
+      <button type="button" data-f="abertos" aria-pressed="true">Em aberto</button>
+      <button type="button" data-f="entregues" aria-pressed="false">Entregues</button>
+      <button type="button" data-f="todos" aria-pressed="false">Todos</button>
+    </div>
+    <div id="oLista"><div class="vazio"><b>Carregando…</b><p>Buscando os pedidos.</p></div></div>
   </div>
 </main>
 
@@ -230,12 +259,70 @@ label[hidden]{display:none}
     </div>
   </form>
 </dialog>
+<dialog id="dlgO" aria-labelledby="dlgOT">
+  <form id="formO" novalidate>
+    <h3 id="dlgOT">Novo pedido</h3>
+    <label for="oCli">Cliente
+      <input id="oCli" name="cliente" maxlength="80" autocomplete="off" placeholder="Ex.: Maria Souza">
+    </label>
+    <label for="oTel">Telefone <small>(opcional)</small>
+      <input id="oTel" name="telefone" type="tel" maxlength="30" autocomplete="off" placeholder="Ex.: (11) 98888-7777">
+    </label>
+    <fieldset class="mats">
+      <legend>Produtos do pedido</legend>
+      <div class="linhas" id="oItens"></div>
+      <button type="button" class="mais" id="oMais">+ Adicionar produto</button>
+    </fieldset>
+    <div class="duas">
+      <label for="oVal">Valor total (R$)
+        <input id="oVal" name="valor" inputmode="decimal" autocomplete="off" placeholder="Ex.: 120,00">
+      </label>
+      <label for="oData">Entrega
+        <input id="oData" name="entrega" type="date">
+      </label>
+    </div>
+    <div class="duas">
+      <label for="oSit">Situação
+        <select id="oSit" name="situacao"></select>
+      </label>
+      <label for="oPag">Pagamento
+        <select id="oPag" name="pagamento"><option value="nao">Não pago</option><option value="sinal">Sinal pago</option><option value="pago">Pago</option></select>
+      </label>
+    </div>
+    <label for="oObs">Observação <small>(opcional)</small>
+      <textarea id="oObs" name="observacao" rows="2" maxlength="400" placeholder="Ex.: cor azul, entregar na loja"></textarea>
+    </label>
+    <p class="resumo" id="oRes"></p>
+    <p class="erro" id="oErro" role="alert"></p>
+    <div class="fim">
+      <button type="button" id="oCancelar">Cancelar</button>
+      <button type="submit" class="pri" id="oSalvar">Salvar pedido</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dlgG" aria-labelledby="dlgGT">
+  <form id="formG" novalidate>
+    <h3 id="dlgGT">Material gasto</h3>
+    <p class="resumo" id="gInfo" style="display:block"></p>
+    <fieldset class="mats">
+      <legend>Quanto foi gasto de verdade</legend>
+      <div class="linhas" id="gLinhas"></div>
+      <button type="button" class="mais" id="gMais">+ Adicionar material</button>
+      <small style="color:var(--soft);font-size:14px">Já vem preenchido com o estimado dos produtos. Corrija se gastou diferente. Filamento em gramas (g), acessórios em unidades (un).</small>
+    </fieldset>
+    <p class="erro" id="gErro" role="alert"></p>
+    <div class="fim">
+      <button type="button" id="gCancelar">Cancelar</button>
+      <button type="submit" class="pri" id="gSalvar">Dar baixa e marcar pronto</button>
+    </div>
+  </form>
+</dialog>
 <div class="ok" id="ok" role="status" hidden></div>
 <script>
 {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let db = null, eu = null, atuais = [], movs = [], produtos = undefined;
+  let db = null, eu = null, atuais = [], movs = [], produtos = undefined, pedidos = undefined;
   const real = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const nomeMat = m => m.nome + (m.marca ? ' · ' + m.marca : '') + (m.cor ? ' · ' + m.cor : '');
   const vazio = (t, p) => `<div class="vazio"><b>${esc(t)}</b><p>${esc(p)}</p></div>`;
@@ -253,6 +340,7 @@ label[hidden]{display:none}
     $('bEntrada').disabled = false;
     $('bSaida').disabled = false;
     desenharProd();
+    desenharPed();
     $('lista').innerHTML = '<div class="lista">' + itens.map(m => `
       <div class="item">
         <strong>${esc(m.nome)}</strong>
@@ -290,8 +378,13 @@ label[hidden]{display:none}
       () => { movs = null; if ($('dlgH').open) desenharHist(); }
     );
     db.collection('produtos').onSnapshot(
-      snap => { produtos = snap.docs.map(d => d.data()); desenharProd(); },
+      snap => { produtos = snap.docs.map(d => d.data()); desenharProd(); desenharPed(); },
       () => { produtos = null; desenharProd(); }
+    );
+    $('bPed').disabled = false;
+    db.collection('pedidos').onSnapshot(
+      snap => { pedidos = snap.docs.map(d => d.data()); desenharPed(); },
+      () => { pedidos = null; desenharPed(); }
     );
     db.collection('materiais').onSnapshot(
       snap => { clearTimeout(prazo); desenhar(snap.docs.map(d => d.data())); },
@@ -659,6 +752,244 @@ label[hidden]{display:none}
     } finally {
       $('pSalvar').disabled = false;
       $('pSalvar').textContent = 'Salvar produto';
+    }
+  });
+
+
+  // ---- Pedidos ----
+  const SIT = { novo: 'Novo', producao: 'Em produção', pronto: 'Pronto', entregue: 'Entregue' };
+  const PAG = { nao: 'Não pago', sinal: 'Sinal pago', pago: 'Pago' };
+  const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const dataBR = s => s ? s.split('-').reverse().join('/') : '';
+  const produto = id => (produtos || []).find(p => p.id === id);
+  let filtroPed = 'abertos', editPed = null, gastoPed = null;
+
+  function desenharPed() {
+    if (pedidos === undefined || produtos === undefined) return;
+    if (pedidos === null) { $('oLista').innerHTML = vazio('Não foi possível abrir os pedidos', 'Tente abrir a página de novo em alguns minutos.'); return; }
+    const lista = pedidos.filter(o => filtroPed === 'todos' || (filtroPed === 'entregues') === (o.situacao === 'entregue'));
+    if (!lista.length) {
+      $('oLista').innerHTML = filtroPed === 'entregues'
+        ? vazio('Nenhum pedido entregue ainda', 'Quando um pedido for entregue, ele aparece aqui.')
+        : vazio('Nenhum pedido em aberto', 'Use o botão "Novo pedido" para anotar o pedido de um cliente.');
+      return;
+    }
+    const ordem = { pronto: 0, producao: 1, novo: 2, entregue: 3 };
+    lista.sort((a, b) => filtroPed === 'abertos'
+      ? String(a.entrega || '9999').localeCompare(String(b.entrega || '9999')) || ordem[a.situacao] - ordem[b.situacao]
+      : String(b.entregueEm || b.criadoEm).localeCompare(String(a.entregueEm || a.criadoEm)));
+    const h = hoje();
+    $('oLista').innerHTML = '<div class="lista">' + lista.map(o => {
+      const atraso = o.entrega && o.entrega < h && o.situacao !== 'entregue' && o.situacao !== 'pronto';
+      const prox = { novo: 'Começar produção', producao: 'Marcar pronto', pronto: 'Marcar entregue' }[o.situacao];
+      return `<div class="ped">
+        <strong>${esc(o.cliente)}${o.telefone ? ` <small>· ${esc(o.telefone)}</small>` : ''}</strong>
+        <div class="bts">${prox ? `<button type="button" class="pri" data-avancar="${esc(o.id)}">${prox}</button>` : ''}<button type="button" data-ped="${esc(o.id)}" aria-label="Editar pedido de ${esc(o.cliente)}">Editar</button></div>
+        <small>${(o.itens || []).map(i => esc(i.quantidade) + '× ' + esc(produto(i.produtoId)?.nome || i.produtoNome)).join(' · ')}${o.valor != null ? ' · ' + esc(real(o.valor)) : ''}${o.entrega ? ' · entrega ' + esc(dataBR(o.entrega)) : ''}${o.observacao ? ' · ' + esc(o.observacao) : ''}</small>
+        <div class="tags"><span class="tag ${esc(o.situacao)}">${esc(SIT[o.situacao] || o.situacao)}</span><span class="tag pg-${esc(o.pagamento)}">${esc(PAG[o.pagamento] || '')}</span>${atraso ? '<span class="tag atraso">Atrasado</span>' : ''}</div>
+      </div>`;
+    }).join('') + '</div>';
+  }
+  $('oFiltro').addEventListener('click', e => {
+    const f = e.target.closest('[data-f]')?.dataset.f;
+    if (!f) return;
+    filtroPed = f;
+    for (const b of $('oFiltro').children) b.setAttribute('aria-pressed', b.dataset.f === f);
+    desenharPed();
+  });
+
+  function linhaItem(x) {
+    const d = document.createElement('div');
+    d.className = 'linha it';
+    d.innerHTML = `<select aria-label="Produto"><option value="">Escolha o produto</option>${[...(produtos || [])].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR')).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
+      <input type="number" inputmode="numeric" min="1" step="1" aria-label="Quantidade" placeholder="Qtd." value="1">
+      <button type="button" aria-label="Tirar este produto">×</button>`;
+    const [sel, inp, tirar] = d.children;
+    if (x) { sel.value = x.produtoId; inp.value = x.quantidade; }
+    tirar.addEventListener('click', () => { d.remove(); if (!$('oItens').children.length) $('oItens').append(linhaItem()); });
+    return d;
+  }
+  function abrirPed(o) {
+    if (!(produtos || []).length) { aviso('Cadastre um produto primeiro.'); return; }
+    editPed = o || null;
+    $('formO').reset();
+    $('dlgOT').textContent = o ? 'Editar pedido' : 'Novo pedido';
+    $('oCli').value = o?.cliente || '';
+    $('oTel').value = o?.telefone || '';
+    $('oItens').replaceChildren(...(o?.itens || []).filter(i => produto(i.produtoId)).map(linhaItem));
+    if (!$('oItens').children.length) $('oItens').append(linhaItem());
+    $('oVal').value = o?.valor != null ? Number(o.valor).toFixed(2).replace('.', ',') : '';
+    $('oData').value = o?.entrega || '';
+    // Depois da baixa, o pedido não volta para antes de "Pronto": o material já saiu do estoque.
+    const sits = o?.baixaFeita ? ['pronto', 'entregue'] : ['novo', 'producao', 'pronto', 'entregue'];
+    $('oSit').innerHTML = sits.map(k => `<option value="${k}">${SIT[k]}</option>`).join('');
+    $('oSit').value = o?.situacao || 'novo';
+    $('oPag').value = o?.pagamento || 'nao';
+    $('oObs').value = o?.observacao || '';
+    $('oRes').textContent = o?.baixaFeita && o.gasto?.length ? 'Material gasto (já saiu do estoque): ' + o.gasto.map(g => `${g.materialNome}: ${fmtQ(g.quantidade)} ${g.unidade}`).join(' · ') : '';
+    $('oErro').textContent = '';
+    $('dlgO').showModal();
+    $('oCli').focus();
+  }
+  $('bPed').addEventListener('click', () => abrirPed());
+  $('oMais').addEventListener('click', () => { const l = linhaItem(); $('oItens').append(l); l.querySelector('select').focus(); });
+  $('formO').addEventListener('input', () => { $('oErro').textContent = ''; });
+  $('formO').addEventListener('change', () => { $('oErro').textContent = ''; });
+  $('oCancelar').addEventListener('click', () => $('dlgO').close());
+  $('formO').addEventListener('submit', async e => {
+    e.preventDefault();
+    const cliente = limpo($('oCli').value);
+    if (!cliente) { $('oErro').textContent = 'Escreva o nome do cliente.'; $('oCli').focus(); return; }
+    const itens = [], vistos = new Set();
+    for (const l of $('oItens').children) {
+      const [sel, inp] = l.children;
+      if (!sel.value) continue;
+      const p = produto(sel.value), q = Number(inp.value);
+      if (vistos.has(p.id)) { $('oErro').textContent = `"${p.nome}" está repetido. Deixe só uma linha e some a quantidade.`; sel.focus(); return; }
+      if (!Number.isInteger(q) || q <= 0) { $('oErro').textContent = `Escreva quantas unidades de "${p.nome}" (número inteiro).`; inp.focus(); return; }
+      vistos.add(p.id);
+      itens.push({ produtoId: p.id, produtoNome: p.nome, quantidade: q });
+    }
+    if (!itens.length) { $('oErro').textContent = 'Escolha pelo menos um produto.'; $('oItens').querySelector('select')?.focus(); return; }
+    const vt = $('oVal').value.trim(), valor = vt ? numero(vt) : null;
+    if (vt && !(valor >= 0)) { $('oErro').textContent = 'Escreva o valor assim: 120,00'; $('oVal').focus(); return; }
+    const dados = {
+      cliente, telefone: limpo($('oTel').value), itens, valor: valor == null ? null : Math.round(valor * 100) / 100,
+      entrega: $('oData').value || '', pagamento: $('oPag').value, observacao: limpo($('oObs').value)
+    };
+    const sit = $('oSit').value;
+    const precisaBaixa = (sit === 'pronto' || sit === 'entregue') && !editPed?.baixaFeita;
+    const quando = new Date().toISOString(), quem = eu?.name || '';
+    $('oSalvar').disabled = true;
+    $('oSalvar').textContent = 'Salvando…';
+    try {
+      let o;
+      if (editPed) {
+        const muda = precisaBaixa ? {} : { situacao: sit, ...(sit === 'entregue' && editPed.situacao !== 'entregue' ? { entregueEm: quando } : {}) };
+        await db.doc('pedidos/' + editPed.id).update({ ...dados, ...muda, atualizadoEm: quando, atualizadoPor: quem });
+        o = { ...editPed, ...dados, ...muda };
+      } else {
+        const id = crypto.randomUUID();
+        o = { id, ...dados, situacao: precisaBaixa ? 'novo' : sit, baixaFeita: false, criadoEm: quando, criadoPor: quem };
+        await db.doc('pedidos/' + id).set(o);
+      }
+      $('dlgO').close();
+      if (precisaBaixa) abrirGasto(o, sit);
+      else aviso(editPed ? `Pedido de ${cliente} atualizado!` : `Pedido de ${cliente} salvo!`);
+    } catch (err) {
+      $('oErro').textContent = 'Não foi possível salvar. Verifique a internet e tente de novo. Se continuar, peça ao Caike para conferir sua permissão.';
+    } finally {
+      $('oSalvar').disabled = false;
+      $('oSalvar').textContent = 'Salvar pedido';
+    }
+  });
+
+  $('oLista').addEventListener('click', async e => {
+    const ed = e.target.closest('[data-ped]')?.dataset.ped;
+    if (ed) { const o = (pedidos || []).find(x => x.id === ed); if (o) abrirPed(o); return; }
+    const b = e.target.closest('[data-avancar]');
+    const o = b && (pedidos || []).find(x => x.id === b.dataset.avancar);
+    if (!o) return;
+    const prox = { novo: 'producao', producao: 'pronto', pronto: 'entregue' }[o.situacao];
+    if (!prox) return;
+    if ((prox === 'pronto' || prox === 'entregue') && !o.baixaFeita) { abrirGasto(o, prox); return; }
+    b.disabled = true;
+    const quando = new Date().toISOString();
+    try {
+      await db.doc('pedidos/' + o.id).update({ situacao: prox, ...(prox === 'entregue' ? { entregueEm: quando } : {}), atualizadoEm: quando, atualizadoPor: eu?.name || '' });
+      aviso(`Pedido de ${o.cliente}: ${SIT[prox]}.`);
+    } catch (err) {
+      b.disabled = false;
+      aviso('Não foi possível salvar. Verifique a internet e tente de novo.');
+    }
+  });
+
+  // Material gasto: estimado dos produtos × quantidade, que dá para corrigir.
+  function linhaGasto(x) {
+    const d = linhaP(x);
+    const [sel, inp, un] = d.children;
+    const dica = () => { const m = material(sel.value); un.textContent = m ? unid(m) : ''; un.title = m ? `Tem ${fmtQ(m.quantidade || 0)} no estoque` : ''; };
+    sel.addEventListener('change', dica);
+    dica();
+    const b = d.querySelector('button'), nb = b.cloneNode(true);
+    b.replaceWith(nb);
+    nb.addEventListener('click', () => d.remove());
+    return d;
+  }
+  function abrirGasto(o, destino) {
+    gastoPed = { o, destino };
+    const soma = new Map();
+    for (const i of o.itens || []) {
+      for (const x of produto(i.produtoId)?.materiais || []) {
+        if (!material(x.materialId)) continue;
+        soma.set(x.materialId, (soma.get(x.materialId) || 0) + x.quantidade * i.quantidade);
+      }
+    }
+    $('gLinhas').replaceChildren(...[...soma].map(([materialId, q]) => linhaGasto({ materialId, quantidade: Math.round(q * 100) / 100 })));
+    if (!$('gLinhas').children.length) $('gLinhas').append(linhaGasto());
+    $('dlgGT').textContent = 'Material gasto';
+    $('gInfo').textContent = `Pedido de ${o.cliente}: ` + (o.itens || []).map(i => `${i.quantidade}× ${produto(i.produtoId)?.nome || i.produtoNome}`).join(', ') + '. Ao salvar, esse material sai do estoque e aparece no histórico.';
+    $('gSalvar').textContent = destino === 'entregue' ? 'Dar baixa e marcar entregue' : 'Dar baixa e marcar pronto';
+    $('gErro').textContent = '';
+    $('dlgG').showModal();
+  }
+  $('gMais').addEventListener('click', () => { const l = linhaGasto(); $('gLinhas').append(l); l.querySelector('select').focus(); });
+  $('formG').addEventListener('input', () => { $('gErro').textContent = ''; });
+  $('formG').addEventListener('change', () => { $('gErro').textContent = ''; });
+  $('gCancelar').addEventListener('click', () => $('dlgG').close());
+  $('formG').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!gastoPed) return;
+    const { o, destino } = gastoPed;
+    const gasto = [], vistos = new Set();
+    for (const l of $('gLinhas').children) {
+      const [sel, inp] = l.children;
+      if (!sel.value && !inp.value.trim()) continue;
+      const m = material(sel.value);
+      if (!m) { $('gErro').textContent = 'Escolha o material em todas as linhas (ou tire a linha no ×).'; sel.focus(); return; }
+      if (vistos.has(m.id)) { $('gErro').textContent = `"${m.nome}" está repetido. Deixe só uma linha para ele.`; sel.focus(); return; }
+      const q = numero(inp.value);
+      if (!(q > 0)) { $('gErro').textContent = `Escreva quanto gastou de "${m.nome}".`; inp.focus(); return; }
+      if (unid(m) === 'un' && !Number.isInteger(q)) { $('gErro').textContent = `"${m.nome}" é contado em unidades: use número inteiro.`; inp.focus(); return; }
+      const tem = Number(m.quantidade) || 0;
+      if (q > tem) { $('gErro').textContent = `Não tem "${nomeMat(m)}" suficiente: precisa de ${fmtQ(q)} ${unid(m)} e o estoque tem ${fmtQ(tem)}. Registre a entrada antes ou corrija a quantidade.`; inp.focus(); return; }
+      vistos.add(m.id);
+      gasto.push({ m, q: Math.round(q * 100) / 100 });
+    }
+    if (!gasto.length) { $('gErro').textContent = 'Coloque pelo menos um material gasto.'; return; }
+
+    const quando = new Date().toISOString(), quem = eu?.name || '';
+    $('gSalvar').disabled = true;
+    const txt = $('gSalvar').textContent;
+    $('gSalvar').textContent = 'Dando baixa…';
+    let feitos = 0;
+    try {
+      for (const { m, q } of gasto) {
+        const qn = Math.round(((Number(m.quantidade) || 0) - q) * 100) / 100;
+        await db.doc('materiais/' + m.id).update({ quantidade: qn, atualizadoEm: quando });
+        const id = crypto.randomUUID();
+        await db.doc('movimentacoes/' + id).set({
+          id, tipo: 'saida', materialId: m.id, materialNome: nomeMat(m), quantidade: q,
+          observacao: 'Pedido de ' + o.cliente, pedidoId: o.id,
+          quantidadeDepois: qn, valorMedioDepois: Number(m.valorMedio) || 0, quando, quem
+        });
+        feitos++;
+      }
+      await db.doc('pedidos/' + o.id).update({
+        situacao: destino, baixaFeita: true, prontoEm: quando, ...(destino === 'entregue' ? { entregueEm: quando } : {}),
+        gasto: gasto.map(({ m, q }) => ({ materialId: m.id, materialNome: nomeMat(m), quantidade: q, unidade: unid(m) })),
+        atualizadoEm: quando, atualizadoPor: quem
+      });
+      $('dlgG').close();
+      gastoPed = null;
+      aviso(`Pedido de ${o.cliente}: ${SIT[destino]}. Material baixado do estoque.`);
+    } catch (err) {
+      $('gErro').textContent = feitos
+        ? `Deu erro no meio: ${feitos} material(is) já saíram do estoque. Confira o histórico antes de tentar de novo.`
+        : 'Não foi possível salvar. Verifique a internet e tente de novo.';
+    } finally {
+      $('gSalvar').disabled = false;
+      $('gSalvar').textContent = txt;
     }
   });
 
