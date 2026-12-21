@@ -196,10 +196,10 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     <label for="eMat">Material
       <select id="eMat" name="material"></select>
     </label>
-    <label for="eQtd">Quantidade que chegou
-      <input id="eQtd" name="quantidade" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex.: 10">
+    <label for="eQtd"><span id="eQtdT">Quantidade que chegou</span>
+      <input id="eQtd" name="quantidade" inputmode="decimal" autocomplete="off" placeholder="Ex.: 10">
     </label>
-    <label for="eVal">Valor pago por unidade (R$)
+    <label for="eVal"><span id="eValT">Valor pago por unidade (R$)</span>
       <input id="eVal" name="valor" inputmode="decimal" autocomplete="off" placeholder="Ex.: 2,50">
     </label>
     <p class="resumo" id="eRes" aria-live="polite"></p>
@@ -344,7 +344,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     $('lista').innerHTML = '<div class="lista">' + itens.map(m => `
       <div class="item">
         <strong>${esc(m.nome)}</strong>
-        <span class="qtd">${esc(m.quantidade ?? 0)}${m.valorMedio ? `<small>médio ${esc(real(m.valorMedio))}</small>` : ''}</span>
+        <span class="qtd">${esc(qtdTxt(m, m.quantidade ?? 0))}${m.valorMedio ? `<small>médio ${esc(medioTxt(m, m.valorMedio))}</small>` : ''}</span>
         <button type="button" data-mat="${esc(m.id)}" aria-label="Editar ${esc(nomeMat(m))}">Editar</button>
         <small>${m.categoria === 'filamento' ? 'Filamento' : 'Acessórios'}${m.marca ? ' · ' + esc(m.marca) : ''}${m.cor ? ' · ' + esc(m.cor) : ''}</small>
       </div>`).join('') + '</div>';
@@ -520,14 +520,35 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     return t && /^\d*\.?\d+$/.test(t) ? Number(t) : NaN;
   };
   const material = id => atuais.find(m => m.id === id);
+  // Filamento: digita o peso em kg e o valor total da compra; o estoque guarda gramas e o preço por grama.
+  const ehFil = m => m?.categoria === 'filamento';
+  const qtdTxt = (m, q) => ehFil(m) ? `${fmtQ(q)} g` : fmtQ(q);
+  const medioTxt = (m, v) => ehFil(m) ? `${real(v * 1000)} o kg` : real(v);
+  function lerEntrada(m) {
+    const a = numero($('eQtd').value), b = numero($('eVal').value);
+    if (ehFil(m)) {
+      const q = Math.round(a * 1000);
+      return { q, v: q > 0 && b >= 0 ? b / q : NaN, total: b, ok: q > 0 && b >= 0 };
+    }
+    return { q: a, v: b, total: a * b, ok: Number.isInteger(a) && a > 0 && b >= 0 };
+  }
+  function camposEntrada() {
+    const f = ehFil(material($('eMat').value));
+    $('eQtdT').textContent = f ? 'Peso que chegou (kg)' : 'Quantidade que chegou';
+    $('eQtd').placeholder = f ? 'Ex.: 1 ou 0,5' : 'Ex.: 10';
+    $('eValT').textContent = f ? 'Valor total pago (R$)' : 'Valor pago por unidade (R$)';
+    $('eVal').placeholder = f ? 'Ex.: 120,00' : 'Ex.: 2,50';
+  }
   function resumoEntrada() {
-    const m = material($('eMat').value), q = Number($('eQtd').value), v = numero($('eVal').value);
+    const m = material($('eMat').value);
     if (!m) { $('eRes').textContent = ''; return; }
+    const { q, v, total, ok } = lerEntrada(m);
     const qa = Number(m.quantidade) || 0, ma = Number(m.valorMedio) || 0;
-    let t = `No estoque agora: ${qa}` + (qa > 0 && ma ? `, valor médio ${real(ma)}` : '') + '.';
-    if (Number.isInteger(q) && q > 0 && v >= 0) {
+    let t = `No estoque agora: ${qtdTxt(m, qa)}` + (qa > 0 && ma ? `, valor médio ${medioTxt(m, ma)}` : '') + '.';
+    if (ok) {
       const novo = (qa * ma + q * v) / (qa + q);
-      t += ` Total desta compra: ${real(q * v)}. Depois da entrada: ${qa + q}, valor médio ${real(novo)}.`;
+      t += ehFil(m) ? ` Entram ${qtdTxt(m, q)} a ${medioTxt(m, v)}.` : ` Total desta compra: ${real(total)}.`;
+      t += ` Depois da entrada: ${qtdTxt(m, qa + q)}, valor médio ${medioTxt(m, novo)}.`;
     }
     $('eRes').textContent = t;
   }
@@ -536,25 +557,25 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     $('formE').reset();
     $('eMat').innerHTML = '<option value="">Escolha o material</option>' + atuais.map(m => `<option value="${esc(m.id)}">${esc(nomeMat(m))}</option>`).join('');
     $('eErro').textContent = '';
+    camposEntrada();
     resumoEntrada();
     $('dlgE').showModal();
     $('eMat').focus();
   });
   $('formE').addEventListener('input', () => { $('eErro').textContent = ''; resumoEntrada(); });
-  $('formE').addEventListener('change', resumoEntrada);
+  $('formE').addEventListener('change', () => { camposEntrada(); resumoEntrada(); });
   $('eCancelar').addEventListener('click', () => $('dlgE').close());
   $('formE').addEventListener('submit', async e => {
     e.preventDefault();
     const m = material($('eMat').value);
-    const q = Number($('eQtd').value);
-    const v = numero($('eVal').value);
     if (!m) { $('eErro').textContent = 'Escolha o material.'; $('eMat').focus(); return; }
-    if (!Number.isInteger(q) || q <= 0) { $('eErro').textContent = 'Escreva quantas unidades chegaram (número inteiro, maior que zero).'; $('eQtd').focus(); return; }
-    if (!(v >= 0)) { $('eErro').textContent = 'Escreva o valor pago por unidade. Ex.: 2,50'; $('eVal').focus(); return; }
+    const { q, v, total } = lerEntrada(m);
+    if (ehFil(m) ? !(q > 0) : !(Number.isInteger(q) && q > 0)) { $('eErro').textContent = ehFil(m) ? 'Escreva o peso em kg. Ex.: 1 ou 0,5' : 'Escreva quantas unidades chegaram (número inteiro, maior que zero).'; $('eQtd').focus(); return; }
+    if (!(numero($('eVal').value) >= 0)) { $('eErro').textContent = ehFil(m) ? 'Escreva o valor total pago. Ex.: 120,00' : 'Escreva o valor pago por unidade. Ex.: 2,50'; $('eVal').focus(); return; }
 
     const qa = Number(m.quantidade) || 0, ma = Number(m.valorMedio) || 0;
     const qn = qa + q;
-    const mn = Math.round(((qa * ma + q * v) / qn) * 10000) / 10000;
+    const mn = Math.round(((qa * ma + q * v) / qn) * 1000000) / 1000000;
     const quando = new Date().toISOString();
     const quem = eu?.name || '';
     $('eSalvar').disabled = true;
@@ -564,11 +585,11 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       const id = crypto.randomUUID();
       await db.doc('movimentacoes/' + id).set({
         id, tipo: 'entrada', materialId: m.id, materialNome: nomeMat(m),
-        quantidade: q, valorUnitario: v, valorTotal: Math.round(q * v * 100) / 100,
+        quantidade: q, valorUnitario: Math.round(v * 1000000) / 1000000, valorTotal: Math.round(total * 100) / 100,
         quantidadeDepois: qn, valorMedioDepois: mn, quando, quem
       });
       $('dlgE').close();
-      $('ok').textContent = `Entrada de ${q} em "${m.nome}" salva!`;
+      $('ok').textContent = `Entrada de ${qtdTxt(m, q)} em "${m.nome}" salva!`;
       $('ok').hidden = false;
       setTimeout(() => { $('ok').hidden = true; }, 3500);
     } catch (err) {
@@ -647,7 +668,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       return `<div class="mov">
         <strong>${esc(atual ? nomeMat(atual) : x.materialNome)}</strong>
         <span class="q ${ent ? 'ent' : 'sai'}">${ent ? '+' : '−'}${esc(x.quantidade)}</span>
-        <small>${ent ? 'Entrada' : 'Saída'} · ${esc(dataHora(x.quando))}${x.quem ? ' · ' + esc(x.quem) : ''}${ent && x.valorUnitario != null ? ` · ${esc(real(x.valorUnitario))} cada (total ${esc(real(x.valorTotal))})` : ''}${x.observacao ? ' · ' + esc(x.observacao) : ''}</small>
+        <small>${ent ? 'Entrada' : 'Saída'} · ${esc(dataHora(x.quando))}${x.quem ? ' · ' + esc(x.quem) : ''}${ent && x.valorUnitario != null ? (atual && ehFil(atual) ? ` · total ${esc(real(x.valorTotal))} (${esc(medioTxt(atual, x.valorUnitario))})` : ` · ${esc(real(x.valorUnitario))} cada (total ${esc(real(x.valorTotal))})`) : ''}${x.observacao ? ' · ' + esc(x.observacao) : ''}</small>
         <small style="text-align:right">fica ${esc(x.quantidadeDepois ?? '')}</small>
       </div>`;
     }).join('') + '</div>';
