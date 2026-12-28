@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eden controle</title>
-<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor ou apagar o material quando o estoque está zerado, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório, e a área de pedidos dos clientes, com produtos, valor, data de entrega, situação (novo, em produção, pronto, entregue) e pagamento; ao marcar um pedido como pronto, informa o material gasto e dá baixa no estoque. É um controle de estoque simples, em branco com destaque amarelo.">
+<meta name="claude:search" content="Tela inicial de um sistema de controle de material de uma pequena empresa. Mostra uma saudação a quem entrou, o total de materiais cadastrados, separados nas categorias acessórios e filamento, e a lista do estoque com a quantidade e o valor médio de cada material. Tem um botão para cadastrar um material novo com nome, categoria e marca, e o tipo (PLA, PETG…) e a cor quando é filamento, um botão Editar em cada material para corrigir nome, marca e cor ou apagar o material quando o estoque está zerado, um botão para registrar a entrada de material com quantidade e valor pago, um botão para dar baixa na saída de material com observação opcional, um botão para ver o histórico de entradas e saídas, o cadastro de produtos impressos com a lista de materiais e a quantidade estimada de cada um, em gramas de filamento ou unidades de acessório, e a área de pedidos dos clientes, com produtos, valor, data de entrega, situação (novo, em produção, pronto, entregue) e pagamento; ao marcar um pedido como pronto, informa o material gasto e dá baixa no estoque. É um controle de estoque simples, em branco com destaque amarelo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
 <style>
@@ -166,7 +166,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
 <dialog id="dlg" aria-labelledby="dlgT">
   <form id="form" novalidate>
     <h3 id="dlgT">Novo material</h3>
-    <label for="fNome">Nome do material
+    <label for="fNome" id="lNome">Nome do material
       <input id="fNome" name="nome" maxlength="80" autocomplete="off" placeholder="Ex.: Filamento PLA preto 1 kg" required>
     </label>
     <fieldset class="tipos">
@@ -175,6 +175,10 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       <label><input type="radio" name="categoria" id="fFil" value="filamento"> Filamento</label>
     </fieldset>
     <p class="trava" id="fTrava" hidden>A categoria não muda depois do cadastro, porque o estoque e os produtos contam filamento em gramas e acessório em unidades.</p>
+    <label for="fTipo" id="lTipo" hidden>Tipo de filamento
+      <input id="fTipo" name="tipo" list="tiposFil" maxlength="40" autocomplete="off" placeholder="Escolha ou escreva o tipo">
+    </label>
+    <datalist id="tiposFil"><option value="PLA"><option value="PLA Silk"><option value="PLA+"><option value="PETG"><option value="ABS"><option value="ASA"><option value="TPU"><option value="Nylon"><option value="PC"></datalist>
     <label for="fMarca">Marca
       <input id="fMarca" name="marca" maxlength="60" autocomplete="off" placeholder="Ex.: Voolt3D">
     </label>
@@ -409,16 +413,18 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       $(m.categoria === 'filamento' ? 'fFil' : 'fAce').checked = true;
       $('fMarca').value = m.marca || '';
       $('fCor').value = m.cor || '';
+      $('fTipo').value = m.tipo || '';
     } else {
       $('fMarca').value = GEN;
     }
     $('fAce').disabled = $('fFil').disabled = !!m;
     $('fTrava').hidden = !m;
     prepApagar(m);
-    $('lCor').hidden = !$('fFil').checked;
+    $('lCor').hidden = $('lTipo').hidden = !$('fFil').checked;
+    $('lNome').hidden = $('fFil').checked;
     $('erro').textContent = '';
     $('dlg').showModal();
-    $('fNome').focus();
+    $($('fFil').checked ? 'fTipo' : 'fNome').focus();
   }
   const usadoEm = m => (produtos || []).filter(p => (p.materiais || []).some(x => x.materialId === m.id));
   function prepApagar(m) {
@@ -476,20 +482,24 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     const m = limpo($('fMarca').value);
     if ($('fAce').checked && !m) $('fMarca').value = GEN;
     if ($('fFil').checked && m === GEN) $('fMarca').value = '';
-    $('lCor').hidden = !$('fFil').checked;
+    $('lCor').hidden = $('lTipo').hidden = !$('fFil').checked;
+    $('lNome').hidden = $('fFil').checked;
   });
   $('form').addEventListener('input', () => { $('erro').textContent = ''; });
   $('bCancelar').addEventListener('click', () => $('dlg').close());
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
-    const nome = limpo($('fNome').value);
     const categoria = $('fFil').checked ? 'filamento' : 'acessorios';
+    // Filamento não tem nome próprio: o nome é "Filamento" + o tipo (ex.: Filamento PETG).
+    const nome = categoria === 'filamento' ? (limpo($('fTipo').value) ? 'Filamento ' + limpo($('fTipo').value) : '') : limpo($('fNome').value);
     const marca = limpo($('fMarca').value) || (categoria === 'acessorios' ? GEN : '');
     const cor = categoria === 'filamento' ? limpo($('fCor').value) : '';
-    if (!nome) { $('erro').textContent = 'Escreva o nome do material.'; $('fNome').focus(); return; }
+    const tipo = categoria === 'filamento' ? limpo($('fTipo').value) : '';
+    if (categoria === 'acessorios' && !nome) { $('erro').textContent = 'Escreva o nome do material.'; $('fNome').focus(); return; }
+    if (categoria === 'filamento' && !tipo) { $('erro').textContent = 'Escolha o tipo do filamento (PLA, PETG…).'; $('fTipo').focus(); return; }
     if (categoria === 'filamento' && !cor) { $('erro').textContent = 'Escolha a cor do filamento.'; $('fCor').focus(); return; }
-    if (atuais.some(m => m.id !== editMat?.id && chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca) && chave(m.cor) === chave(cor))) { $('erro').textContent = cor ? 'Já existe esse filamento com essa marca e essa cor.' : 'Já existe um material com esse nome e essa marca.'; $('fNome').focus(); return; }
+    if (atuais.some(m => m.id !== editMat?.id && chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca) && chave(m.cor) === chave(cor) && chave(m.tipo) === chave(tipo))) { $('erro').textContent = cor ? 'Já existe esse filamento com esse tipo, essa marca e essa cor.' : 'Já existe um material com esse nome e essa marca.'; $(cor ? 'fTipo' : 'fNome').focus(); return; }
 
     $('bSalvar').disabled = true;
     $('bSalvar').textContent = 'Salvando…';
@@ -499,10 +509,10 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     const ed = editMat;
     try {
       if (ed) {
-        await db.doc('materiais/' + ed.id).update({ nome, marca, ...(categoria === 'filamento' ? { cor } : {}), atualizadoEm: quando, atualizadoPor: quem });
+        await db.doc('materiais/' + ed.id).update({ nome, marca, ...(categoria === 'filamento' ? { cor, tipo } : {}), atualizadoEm: quando, atualizadoPor: quem });
       } else {
         const id = crypto.randomUUID();
-        await db.doc('materiais/' + id).set({ id, nome, marca, categoria, ...(cor ? { cor } : {}), quantidade: 0, criadoEm: quando, criadoPor: quem });
+        await db.doc('materiais/' + id).set({ id, nome, marca, categoria, ...(cor ? { cor, tipo } : {}), quantidade: 0, criadoEm: quando, criadoPor: quem });
       }
       $('dlg').close();
       $('ok').textContent = ed ? `"${nome}" atualizado!` : `"${nome}" cadastrado!`;
