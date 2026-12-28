@@ -176,9 +176,11 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     </fieldset>
     <p class="trava" id="fTrava" hidden>A categoria não muda depois do cadastro, porque o estoque e os produtos contam filamento em gramas e acessório em unidades.</p>
     <label for="fTipo" id="lTipo" hidden>Tipo de filamento
-      <input id="fTipo" name="tipo" list="tiposFil" maxlength="40" autocomplete="off" placeholder="Escolha ou escreva o tipo">
+      <select id="fTipo" name="tipo"><option value="">Escolha o tipo</option><option>PLA</option><option>PLA+</option><option>PLA Silk</option><option>PETG</option><option>ABS</option><option>ASA</option><option>TPU</option><option>Nylon</option><option>PC</option><option value="outro">Outro…</option></select>
     </label>
-    <datalist id="tiposFil"><option value="PLA"><option value="PLA Silk"><option value="PLA+"><option value="PETG"><option value="ABS"><option value="ASA"><option value="TPU"><option value="Nylon"><option value="PC"></datalist>
+    <label for="fTipoO" id="lTipoO" hidden>Qual tipo?
+      <input id="fTipoO" name="tipoOutro" maxlength="40" autocomplete="off" placeholder="Ex.: PLA Matte">
+    </label>
     <label for="fMarca">Marca
       <input id="fMarca" name="marca" maxlength="60" autocomplete="off" placeholder="Ex.: Voolt3D">
     </label>
@@ -260,6 +262,10 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       <small style="color:var(--soft);font-size:14px">Filamento em gramas (g). Acessórios em unidades (un).</small>
     </fieldset>
     <p class="erro" id="pErro" role="alert"></p>
+    <div class="apagar" id="pApagar" hidden>
+      <button type="button" class="perigo" id="bApagarP">Apagar produto</button>
+      <p id="pApagarMsg"></p>
+    </div>
     <div class="fim">
       <button type="button" id="pCancelar">Cancelar</button>
       <button type="submit" class="pri" id="pSalvar">Salvar produto</button>
@@ -413,7 +419,9 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       $(m.categoria === 'filamento' ? 'fFil' : 'fAce').checked = true;
       $('fMarca').value = m.marca || '';
       $('fCor').value = m.cor || '';
-      $('fTipo').value = m.tipo || '';
+      const conhecido = [...$('fTipo').options].some(o => o.value && o.value !== 'outro' && o.value === m.tipo);
+      $('fTipo').value = !m.tipo ? '' : conhecido ? m.tipo : 'outro';
+      $('fTipoO').value = conhecido ? '' : (m.tipo || '');
     } else {
       $('fMarca').value = GEN;
     }
@@ -422,6 +430,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     prepApagar(m);
     $('lCor').hidden = $('lTipo').hidden = !$('fFil').checked;
     $('lNome').hidden = $('fFil').checked;
+    $('lTipoO').hidden = !$('fFil').checked || $('fTipo').value !== 'outro';
     $('erro').textContent = '';
     $('dlg').showModal();
     $($('fFil').checked ? 'fTipo' : 'fNome').focus();
@@ -484,20 +493,22 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     if ($('fFil').checked && m === GEN) $('fMarca').value = '';
     $('lCor').hidden = $('lTipo').hidden = !$('fFil').checked;
     $('lNome').hidden = $('fFil').checked;
+    $('lTipoO').hidden = !$('fFil').checked || $('fTipo').value !== 'outro';
   });
   $('form').addEventListener('input', () => { $('erro').textContent = ''; });
+  $('fTipo').addEventListener('change', () => { $('lTipoO').hidden = $('fTipo').value !== 'outro'; if (!$('lTipoO').hidden) $('fTipoO').focus(); });
   $('bCancelar').addEventListener('click', () => $('dlg').close());
 
   $('form').addEventListener('submit', async e => {
     e.preventDefault();
     const categoria = $('fFil').checked ? 'filamento' : 'acessorios';
     // Filamento não tem nome próprio: o nome é "Filamento" + o tipo (ex.: Filamento PETG).
-    const nome = categoria === 'filamento' ? (limpo($('fTipo').value) ? 'Filamento ' + limpo($('fTipo').value) : '') : limpo($('fNome').value);
+    const tipo = categoria === 'filamento' ? ($('fTipo').value === 'outro' ? limpo($('fTipoO').value) : $('fTipo').value) : '';
+    const nome = categoria === 'filamento' ? (tipo ? 'Filamento ' + tipo : '') : limpo($('fNome').value);
     const marca = limpo($('fMarca').value) || (categoria === 'acessorios' ? GEN : '');
     const cor = categoria === 'filamento' ? limpo($('fCor').value) : '';
-    const tipo = categoria === 'filamento' ? limpo($('fTipo').value) : '';
     if (categoria === 'acessorios' && !nome) { $('erro').textContent = 'Escreva o nome do material.'; $('fNome').focus(); return; }
-    if (categoria === 'filamento' && !tipo) { $('erro').textContent = 'Escolha o tipo do filamento (PLA, PETG…).'; $('fTipo').focus(); return; }
+    if (categoria === 'filamento' && !tipo) { $('erro').textContent = $('fTipo').value === 'outro' ? 'Escreva qual é o tipo do filamento.' : 'Escolha o tipo do filamento (PLA, PETG…).'; $($('fTipo').value === 'outro' ? 'fTipoO' : 'fTipo').focus(); return; }
     if (categoria === 'filamento' && !cor) { $('erro').textContent = 'Escolha a cor do filamento.'; $('fCor').focus(); return; }
     if (atuais.some(m => m.id !== editMat?.id && chave(m.nome) === chave(nome) && chave(m.marca) === chave(marca) && chave(m.cor) === chave(cor) && chave(m.tipo) === chave(tipo))) { $('erro').textContent = cor ? 'Já existe esse filamento com esse tipo, essa marca e essa cor.' : 'Já existe um material com esse nome e essa marca.'; $(cor ? 'fTipo' : 'fNome').focus(); return; }
 
@@ -736,9 +747,48 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     $('pLinhas').replaceChildren(...((p?.materiais || []).filter(x => material(x.materialId)).map(linhaP)));
     if (!$('pLinhas').children.length) $('pLinhas').append(linhaP());
     $('pErro').textContent = '';
+    prepApagarP(p);
     $('dlgP').showModal();
     $('pNome').focus();
   }
+  // Apagar produto: só se não estiver em pedido em aberto (a baixa do material usa o produto). Pede dois cliques.
+  const pedAbertos = p => (pedidos || []).filter(o => !o.baixaFeita && (o.itens || []).some(i => i.produtoId === p.id));
+  function prepApagarP(p) {
+    $('pApagar').hidden = !p;
+    if (!p) return;
+    const b = $('bApagarP');
+    b.classList.remove('certeza');
+    b.textContent = 'Apagar produto';
+    const abertos = pedAbertos(p);
+    b.disabled = !!abertos.length;
+    $('pApagarMsg').textContent = abertos.length
+      ? 'Está em pedido que ainda não ficou pronto (' + abertos.map(o => o.cliente).join(', ') + '). Termine ou tire ele do pedido antes de apagar.'
+      : 'Os pedidos antigos continuam mostrando o nome dele.';
+  }
+  $('bApagarP').addEventListener('click', async () => {
+    const b = $('bApagarP');
+    const p = editando && (produtos || []).find(x => x.id === editando.id);
+    if (!p) return;
+    if (pedAbertos(p).length) { prepApagarP(p); return; }
+    if (!b.classList.contains('certeza')) {
+      b.classList.add('certeza');
+      b.textContent = 'Clique de novo para apagar';
+      $('pApagarMsg').textContent = `Tem certeza? "${p.nome}" some da lista de produtos.`;
+      return;
+    }
+    b.disabled = true;
+    b.textContent = 'Apagando…';
+    try {
+      await db.doc('produtos/' + p.id).delete();
+      $('dlgP').close();
+      aviso(`"${p.nome}" apagado.`);
+    } catch (err) {
+      b.disabled = false;
+      b.classList.remove('certeza');
+      b.textContent = 'Apagar produto';
+      $('pApagarMsg').textContent = 'Não foi possível apagar. Verifique a internet e tente de novo.';
+    }
+  });
   $('bProd').addEventListener('click', () => abrirProd());
   $('pLista').addEventListener('click', e => {
     const id = e.target.closest('[data-editar]')?.dataset.editar;
