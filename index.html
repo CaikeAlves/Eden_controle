@@ -89,6 +89,7 @@ label[hidden]{display:none}
 .linha .un{color:var(--soft);font-size:14px;min-width:20px}
 .linha button{min-height:44px;padding:0;font-size:20px;line-height:1}
 .mats{border:0;padding:0;margin:0;display:grid;gap:8px}
+.mats[hidden]{display:none}
 .mats legend{font-weight:700;font-size:15px;margin-bottom:6px;padding:0}
 .mais{justify-self:start}
 .ped{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
@@ -318,7 +319,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
   <form id="formG" novalidate>
     <h3 id="dlgGT">Material gasto</h3>
     <p class="resumo" id="gInfo" style="display:block"></p>
-    <fieldset class="mats">
+    <fieldset class="mats" id="gMats">
       <legend>Quanto foi gasto de verdade</legend>
       <div class="linhas" id="gLinhas"></div>
       <button type="button" class="mais" id="gMais">+ Adicionar material</button>
@@ -744,7 +745,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     const lista = [...produtos].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     $('pLista').innerHTML = '<div class="lista">' + lista.map(p => `
       <div class="prod">
-        <strong>${esc(p.nome)}</strong>
+        <strong>${esc(p.nome)}${Number(p.estoque) > 0 ? ` <small>· ${esc(p.estoque)} pronto${p.estoque > 1 ? 's' : ''}</small>` : ''}</strong>
         <button type="button" data-editar="${esc(p.id)}" aria-label="Editar ${esc(p.nome)}">Editar</button>
         <small>${(p.materiais || []).map(x => { const m = material(x.materialId); return esc(m ? nomeMat(m) : x.materialNome) + ': ' + esc(fmtQ(x.quantidade)) + ' ' + esc(m ? unid(m) : x.unidade); }).join(' · ') || 'Sem material'}</small>
       </div>`).join('') + '</div>';
@@ -895,7 +896,7 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       return `<div class="ped">
         <strong>${esc(o.cliente)}${o.telefone ? ` <small>· ${esc(o.telefone)}</small>` : ''}</strong>
         <div class="bts">${prox ? `<button type="button" class="pri" data-avancar="${esc(o.id)}">${prox}</button>` : ''}<button type="button" data-ped="${esc(o.id)}" aria-label="Editar pedido de ${esc(o.cliente)}">Editar</button></div>
-        <small>${(o.itens || []).map(i => esc(i.quantidade) + '× ' + esc(produto(i.produtoId)?.nome || i.produtoNome)).join(' · ')}${o.valor != null ? ' · ' + esc(real(o.valor)) : ''}${o.entrega ? ' · entrega ' + esc(dataBR(o.entrega)) : ''}${o.observacao ? ' · ' + esc(o.observacao) : ''}</small>
+        <small>${(o.itens || []).map(i => { const pp = produto(i.produtoId), t = Number(pp?.estoque) || 0; return esc(i.quantidade) + '× ' + esc(pp?.nome || i.produtoNome) + (!o.baixaFeita && t > 0 ? ` (${esc(Math.min(t, i.quantidade))} pronto${Math.min(t, i.quantidade) > 1 ? 's' : ''} no estoque)` : ''); }).join(' · ')}${o.valor != null ? ' · ' + esc(real(o.valor)) : ''}${o.entrega ? ' · entrega ' + esc(dataBR(o.entrega)) : ''}${o.observacao ? ' · ' + esc(o.observacao) : ''}</small>
         <div class="tags"><span class="tag ${esc(o.situacao)}">${esc(SIT[o.situacao] || o.situacao)}</span><span class="tag pg-${esc(o.pagamento)}">${esc(PAG[o.pagamento] || '')}</span>${atraso ? '<span class="tag atraso">Atrasado</span>' : ''}</div>
       </div>`;
     }).join('') + '</div>';
@@ -1026,20 +1027,36 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
     nb.addEventListener('click', () => d.remove());
     return d;
   }
+  // Quanto de cada item sai do estoque de produtos prontos e quanto ainda falta fazer.
+  const usoEstoque = o => (o.itens || []).map(i => {
+    const p = produto(i.produtoId), tem = Math.max(0, Number(p?.estoque) || 0);
+    const usa = Math.min(tem, i.quantidade);
+    return { i, p, usa, falta: i.quantidade - usa };
+  });
   function abrirGasto(o, destino) {
     gastoPed = { o, destino };
+    const uso = usoEstoque(o);
+    const faltaTotal = uso.reduce((t, u) => t + u.falta, 0);
     const soma = new Map();
-    for (const i of o.itens || []) {
-      for (const x of produto(i.produtoId)?.materiais || []) {
+    for (const { p, falta } of uso) {
+      if (!falta) continue;
+      for (const x of p?.materiais || []) {
         if (!material(x.materialId)) continue;
-        soma.set(x.materialId, (soma.get(x.materialId) || 0) + x.quantidade * i.quantidade);
+        soma.set(x.materialId, (soma.get(x.materialId) || 0) + x.quantidade * falta);
       }
     }
     $('gLinhas').replaceChildren(...[...soma].map(([materialId, q]) => linhaGasto({ materialId, quantidade: Math.round(q * 100) / 100 })));
-    if (!$('gLinhas').children.length) $('gLinhas').append(linhaGasto());
-    $('dlgGT').textContent = 'Material gasto';
-    $('gInfo').textContent = `Pedido de ${o.cliente}: ` + (o.itens || []).map(i => `${i.quantidade}× ${produto(i.produtoId)?.nome || i.produtoNome}`).join(', ') + '. Ao salvar, esse material sai do estoque e aparece no histórico.';
-    $('gSalvar').textContent = destino === 'entregue' ? 'Dar baixa e marcar entregue' : 'Dar baixa e marcar pronto';
+    if (faltaTotal && !$('gLinhas').children.length) $('gLinhas').append(linhaGasto());
+    $('gMats').hidden = !faltaTotal;
+    $('dlgGT').textContent = faltaTotal ? 'Material gasto' : 'Usar produtos prontos';
+    const nomeP = u => u.p?.nome || u.i.produtoNome;
+    const doEst = uso.filter(u => u.usa).map(u => `${u.usa}× ${nomeP(u)}`);
+    const fazer = uso.filter(u => u.falta).map(u => `${u.falta}× ${nomeP(u)}`);
+    $('gInfo').textContent = `Pedido de ${o.cliente}. `
+      + (doEst.length ? `Sai do estoque de prontos: ${doEst.join(', ')}. ` : 'Não tem nenhum desses produtos pronto no estoque. ')
+      + (fazer.length ? `Foram feitos para este pedido: ${fazer.join(', ')}. Confira abaixo o material gasto só nesses.` : 'Não precisa dar baixa em material.');
+    const fim = destino === 'entregue' ? 'marcar entregue' : 'marcar pronto';
+    $('gSalvar').textContent = faltaTotal ? 'Dar baixa e ' + fim : fim[0].toUpperCase() + fim.slice(1);
     $('gErro').textContent = '';
     $('dlgG').showModal();
   }
@@ -1066,7 +1083,8 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
       vistos.add(m.id);
       gasto.push({ m, q: Math.round(q * 100) / 100 });
     }
-    if (!gasto.length) { $('gErro').textContent = 'Coloque pelo menos um material gasto.'; return; }
+    const uso = usoEstoque(o);
+    if (uso.some(u => u.falta) && !gasto.length) { $('gErro').textContent = 'Coloque pelo menos um material gasto.'; return; }
 
     const quando = new Date().toISOString(), quem = eu?.name || '';
     $('gSalvar').disabled = true;
@@ -1085,17 +1103,23 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
         });
         feitos++;
       }
+      for (const u of uso) {
+        if (!u.usa) continue;
+        await db.doc('produtos/' + u.p.id).update({ estoque: (Number(u.p.estoque) || 0) - u.usa, atualizadoEm: quando });
+        feitos++;
+      }
       await db.doc('pedidos/' + o.id).update({
+        usadoEstoque: uso.filter(u => u.usa).map(u => ({ produtoId: u.p.id, produtoNome: u.p.nome, quantidade: u.usa })),
         situacao: destino, baixaFeita: true, prontoEm: quando, ...(destino === 'entregue' ? { entregueEm: quando } : {}),
         gasto: gasto.map(({ m, q }) => ({ materialId: m.id, materialNome: nomeMat(m), quantidade: q, unidade: unid(m) })),
         atualizadoEm: quando, atualizadoPor: quem
       });
       $('dlgG').close();
       gastoPed = null;
-      aviso(`Pedido de ${o.cliente}: ${SIT[destino]}. Material baixado do estoque.`);
+      aviso(`Pedido de ${o.cliente}: ${SIT[destino]}.` + (gasto.length ? ' Material baixado do estoque.' : ' Produtos tirados do estoque de prontos.'));
     } catch (err) {
       $('gErro').textContent = feitos
-        ? `Deu erro no meio: ${feitos} material(is) já saíram do estoque. Confira o histórico antes de tentar de novo.`
+        ? `Deu erro no meio: parte do estoque já foi baixada. Confira o estoque e o histórico antes de tentar de novo.`
         : 'Não foi possível salvar. Verifique a internet e tente de novo.';
     } finally {
       $('gSalvar').disabled = false;
@@ -1166,13 +1190,14 @@ textarea{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border
         });
         feitos++;
       }
+      await db.doc('produtos/' + p.id).update({ estoque: (Number(produto(p.id)?.estoque) || 0) + qp, atualizadoEm: quando });
       await db.doc('lotes/' + loteId).set({
         id: loteId, produtoId: p.id, produtoNome: p.nome, quantidade: qp,
         gasto: gasto.map(({ m, q }) => ({ materialId: m.id, materialNome: nomeMat(m), quantidade: q, unidade: unid(m) })),
         quando, quem
       });
       $('dlgL').close();
-      aviso(`Produção de ${qp}× ${p.nome} registrada. Material baixado do estoque.`);
+      aviso(`Produção de ${qp}× ${p.nome} registrada. Agora tem ${(Number(produto(p.id)?.estoque) || 0)} prontos.`);
     } catch (err) {
       $('lErro').textContent = feitos
         ? `Deu erro no meio: ${feitos} material(is) já saíram do estoque. Confira o histórico antes de tentar de novo.`
